@@ -3,6 +3,24 @@ import { settle, rankWinners } from "./game.js?v=20261118-auto15";
 
 export const GRACE_MS = 2500; // Presentation delay only; the server's answer deadline stays unchanged.
 
+/** The timer starts automatically only after every active phone has received this question. */
+export function autoPrepare(db, gid, game, onError) {
+  if (game?.phase !== "preparing" || !(game.aliveBefore > 0)) return () => {};
+  let cancelled = false, running = false, ready = 0, timer;
+  const start = async () => {
+    if (cancelled || running || ready < game.aliveBefore) return;
+    running = true;
+    try { await db.startPreparedQuestion(gid, game.qn); }
+    catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(start, 3000); }
+    finally { running = false; }
+  };
+  const unsubscribe = db.watchReadyCount(gid, game.qn, count => {
+    ready = count;
+    if (!cancelled && !running && ready >= game.aliveBefore) { clearTimeout(timer); timer = setTimeout(start, 0); }
+  });
+  return () => { cancelled = true; clearTimeout(timer); unsubscribe(); };
+}
+
 /** Settle the open question: eliminate, record times, publish the result. Safe to call from several screens. */
 export async function revealNow(db, gid, qn) {
   const game = await db.claimReveal(gid, qn);

@@ -44,6 +44,22 @@ service cloud.firestore {
         allow update, delete: if isAdmin();
       }
 
+      // אישור קבלת השאלה: כל משתתף מאשר רק עבור עצמו, בלי לחשוף תשובות או מידע על משתתפים אחרים.
+      match /ready/{readyId} {
+        allow get: if isAdmin() || (request.auth != null && readyId == string(game(g).qn) + '_' + request.auth.uid);
+        allow list: if isAdmin();
+        allow create: if request.auth != null
+          && isCurrent(g)
+          && readyId == string(game(g).qn) + '_' + request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'q', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.q == game(g).qn
+          && request.resource.data.at == request.time
+          && game(g).phase == 'preparing'
+          && get(/databases/$(database)/documents/games/$(g)/players/$(request.auth.uid)).data.alive == true;
+        allow update, delete: if false;
+      }
+
       // תשובה: אחת לכל שאלה, רק בזמן שהשאלה פתוחה, ורק למי שעדיין במשחק. אי אפשר לשנות אחרי שליחה.
       match /answers/{answerId} {
         allow get: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);

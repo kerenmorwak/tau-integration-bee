@@ -116,10 +116,10 @@ body { padding: 16px; }
 <script src="vendor/qrcode.js"></script>
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK, link } from "./db.js?v=20261112-sound4";
+import db, { MOCK, link } from "./db.js?v=20261215-sync";
 import { Hall } from "./hall.js?v=20261112-sound4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal } from "./admin.js?v=20261215-auto-reveal";
+import { autoReveal, autoPrepare } from "./admin.js?v=20261215-sync";
 import { Sound } from "./sound.js?v=20261112-sound4";
 const sound = new Sound();
 function cue() {
@@ -127,7 +127,7 @@ function cue() {
   if (!sound.on) return;
   if (!ph) { sound.stop(); return; }
   if (ph === "lobby") sound.lobby();
-  else if (ph === "reading") sound.reading();
+  else if (ph === "reading" || ph === "preparing") sound.reading();
   else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (Date.now() - game.openedAt) / 1000));
   else if (ph === "settling") sound.roll();
   else if (ph === "reveal") sound.reveal(game.eliminated ?? 0);
@@ -155,7 +155,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html"), location.href).href;
+  const url = new URL(link("play.html", "v=20261215-sync"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -171,10 +171,12 @@ function start() {
 
 let answerUnsub = null, answerQn = null;
 function watchAnswers() {
-  const qn = game?.phase === "question" ? game.qn : null;
-  if (qn === answerQn) return;
-  answerUnsub && answerUnsub(); answerUnsub = null; answerQn = qn; answered = 0;
-  if (qn != null) answerUnsub = db.watchAnswerCount(gid, qn, n => { answered = n; renderCount(); });
+  const preparing = game?.phase === "preparing";
+  const qn = preparing || game?.phase === "question" ? game.qn : null;
+  const key = qn == null ? null : `${gid}:${game.phase}:${qn}`;
+  if (key === answerQn) return;
+  answerUnsub && answerUnsub(); answerUnsub = null; answerQn = key; answered = 0;
+  if (qn != null) answerUnsub = (preparing ? db.watchReadyCount : db.watchAnswerCount)(gid, qn, n => { answered = n; renderCount(); });
 }
 
 const alive = () => players.filter(p => p.alive);
@@ -182,12 +184,13 @@ function setCount(n, lbl) { $("count").textContent = n; $("countLbl").textConten
 function renderCount() {
   if (!game) return setCount(0, "התיישבו באולם");
   if (game.phase === "lobby") return setCount(players.length, "התיישבו באולם");
+  if (game.phase === "preparing") return setCount(answered, `טלפונים מוכנים מתוך ${game.aliveBefore}`);
   if (game.phase === "question") return setCount(answered, `ענו מתוך ${game.aliveBefore ?? alive().length}`);
   if (game.phase === "reading") return setCount(alive().length, "במשחק");
   return setCount(alive().length, "נשארו במשחק");
 }
 
-const asking = () => ["reading", "question", "settling"].includes(game?.phase);
+const asking = () => ["preparing", "reading", "question", "settling"].includes(game?.phase);
 function renderLadder() {
   const L = game?.ladder || [];
   $("ladder").innerHTML = L.map((p, i) => ({ p, i })).reverse().map(({ p, i }) => {
@@ -229,8 +232,8 @@ function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; ret
 
 function render() {
   watchAnswers();
-  const ak = ["question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
-  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? autoReveal(db, gid, game) : () => {}; } renderCount(); renderLadder();
+  const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
+  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game) : () => {}; } renderCount(); renderLadder();
   const phase = game?.phase || "none";
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;
@@ -240,6 +243,13 @@ function render() {
   $("lift").hidden = phase !== "reveal";
   if (phase === "none" || phase === "lobby") $("qnote").hidden = true;
   if (phase === "none") { $("qtext").textContent = "אין משחק פתוח. פותחים משחק חדש בלוח הבקרה."; $("qmeta").textContent = ""; $("pct").textContent = "1%"; banner(""); return; }
+  if (phase === "preparing") {
+    $("pct").textContent = game.isReserve ? "+" : game.pct + "%";
+    $("pctLbl").textContent = "מתכוננים לשאלה";
+    $("qmeta").textContent = "מתכוננים לשאלה הבאה";
+    $("qtext").textContent = "השאירו את עמוד המשחק פתוח בטלפונים";
+    $("opts").innerHTML = ""; $("qnote").hidden = true; runTimer(); banner(""); return;
+  }
   if (phase === "lobby") {
     $("pct").textContent = "1%"; $("pctLbl").textContent = "האחוזון העליון";
     $("qmeta").textContent = "Integration Bee";

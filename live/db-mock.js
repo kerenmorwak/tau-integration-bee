@@ -27,6 +27,14 @@ export const watchGame = (gid, cb) => sub(() => { const g = read().games[gid]; c
 export const watchPlayers = (gid, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.entries(g.players).map(([id, p]) => ({ id, ...p })) : []); });
 export const watchPlayer = (gid, id, cb) => sub(() => { const p = read().games[gid]?.players[id]; cb(p ? { id, ...p } : null); });
 export const watchAnswerCount = (gid, qn, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.values(g.answers).filter(a => a.q === qn).length : 0); });
+export const watchReadyCount = (gid, qn, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.values(g.ready || {}).filter(a => a.q === qn).length : 0); });
+export async function markReady(gid, qn, asUid = uid) {
+  const s = read(), g = s.games[gid];
+  if (!g || g.data.phase !== "preparing" || g.data.qn !== qn || !g.players[asUid]?.alive) fail("not preparing");
+  g.ready ||= {};
+  g.ready[`${qn}_${asUid}`] ||= { uid: asUid, q: qn, at: Date.now() };
+  write(s);
+}
 export async function getAnswers(gid, qn) { const g = read().games[gid]; return g ? Object.values(g.answers).filter(a => a.q === qn) : []; }
 
 export async function join(gid, name, asUid = uid) {
@@ -55,6 +63,15 @@ export async function newGame(base) {
   write(s); return gid;
 }
 export async function patchGame(gid, patch) { const s = read(); Object.assign(s.games[gid].data, stamp(patch)); write(s); }
+export async function startPreparedQuestion(gid, qn) {
+  const start = () => {
+    const s = read(), g = s.games[gid];
+    if (!g || g.data.phase !== "preparing" || g.data.qn !== qn) return false;
+    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: Date.now() });
+    write(s); return true;
+  };
+  return navigator.locks ? navigator.locks.request(KEY + "-start", start) : start();
+}
 export async function updatePlayers(gid, list) { const s = read(); list.forEach(({ id, patch }) => Object.assign(s.games[gid].players[id], patch)); write(s); }
 export async function loadQuestions() { return read().admin.questions || null; }
 export async function getMyAnswer(gid, qn) { return read().games[gid]?.answers[`${qn}_${uid}`] || null; }
@@ -76,6 +93,15 @@ export const mock = {
       const right = Math.random() < accuracy;
       const choice = right ? correct : (correct + 1 + Math.floor(Math.random() * (d.opts.length - 1))) % d.opts.length;
       g.answers[`${d.qn}_${id}`] = { uid: id, q: d.qn, choice, at: d.openedAt + 1500 + Math.random() * (d.seconds - 2) * 1000 };
+    });
+    write(s);
+  },
+  async botsReady(gid, qn) {
+    const s = read(), g = s.games[gid];
+    if (!g || g.data.phase !== "preparing" || g.data.qn !== qn) return;
+    g.ready ||= {};
+    Object.entries(g.players).filter(([id, p]) => id.startsWith("bot") && p.alive).forEach(([id]) => {
+      g.ready[`${qn}_${id}`] = { uid: id, q: qn, at: Date.now() };
     });
     write(s);
   },

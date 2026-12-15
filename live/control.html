@@ -73,13 +73,17 @@ textarea { resize: vertical; min-height: 44px; }
         <div class="stat"><span id="sAnsLbl">ענו</span><b id="sAns"></b></div>
       </div>
       <div class="now" id="now"></div>
-      <p class="hint" id="timingHint">כל שאלה נפתחת מיד ל־15 שניות, כולל זמן ההקראה. התשובה נחשפת אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
+      <p class="hint" id="timingHint">השעון מתחיל אוטומטית אחרי שהטלפונים מוכנים: 15 שניות להקראה ולמענה. החשיפה אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
       <div class="actions">
         <p class="question-status" id="questionStatus"></p>
         <button class="btn btn-honey main" id="mainBtn" type="button" aria-describedby="questionStatus">משחק חדש</button>
         <div class="manual-reveal" id="manualReveal" hidden>
           <button class="btn btn-ghost" id="revealBtn" type="button" aria-describedby="revealHint">חשיפה עכשיו</button>
           <p class="hint" id="revealHint">מסיים את זמן המענה וחושף את התשובה לפני הזמן.</p>
+        </div>
+        <div class="manual-reveal" id="startFallback" hidden>
+          <button class="btn btn-ghost" id="startAnywayBtn" type="button">התחלת השעון בלי להמתין</button>
+          <p class="hint">למקרה שטלפון התנתק. מי שעדיין לא התחבר עלול להחמיץ את השאלה.</p>
         </div>
         <div class="row">
           <button class="btn btn-ghost" id="reserveBtn" type="button" hidden>שאלת חיזוק</button>
@@ -117,16 +121,16 @@ textarea { resize: vertical; min-height: 44px; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK, link } from "./db.js?v=20261112-sound4";
+import db, { MOCK, link } from "./db.js?v=20261215-sync";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal } from "./admin.js?v=20261215-auto-reveal";
+import { revealNow, autoReveal, autoPrepare } from "./admin.js?v=20261215-sync";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html"); $("playLink").href = link("play.html");
+$("hostLink").href = link("host.html", "v=20261215-sync"); $("playLink").href = link("play.html", "v=20261215-sync");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
-const PHASE = { lobby: "הצטרפות", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
-let autoKey = null, autoCancel = () => {};
+const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
+let autoKey = null, autoCancel = () => {}, mockAnswerKey = null;
 
 db.onAdmin(async (u, error) => {
   $("signin").hidden = !!u; $("admin").hidden = !u;
@@ -159,22 +163,25 @@ const reserves = () => (state?.questions || []).filter(q => q.reserve);
 const alive = () => players.filter(p => p.alive);
 
 function watchAns() {
-  const qn = game?.phase === "question" ? game.qn : null;
-  if (ansUnsub && ansUnsub.qn === qn) return;
+  const preparing = game?.phase === "preparing";
+  const qn = preparing || game?.phase === "question" ? game.qn : null;
+  const key = qn == null ? null : `${gid}:${game.phase}:${qn}`;
+  if (ansUnsub && ansUnsub.key === key) return;
   ansUnsub && ansUnsub(); ansUnsub = null; answered = 0;
-  if (qn != null) { ansUnsub = db.watchAnswerCount(gid, qn, n => { answered = n; $("sAns").textContent = n; }); ansUnsub.qn = qn; }
+  if (qn != null) { ansUnsub = (preparing ? db.watchReadyCount : db.watchAnswerCount)(gid, qn, n => { answered = n; $("sAns").textContent = n; }); ansUnsub.key = key; }
 }
 
 function render() {
   watchAns();
-  const ak = ["question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
-  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? autoReveal(db, gid, game, e => ($("actErr").textContent = "החשיפה נכשלה: " + (e.code || e.message))) : () => {}; }
+  const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
+  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game, e => ($("actErr").textContent = "העדכון נכשל: " + (e.code || e.message))) : () => {}; }
+  if (MOCK && game?.phase === "question" && mockAnswerKey !== `${gid}:${game.qn}`) { mockAnswerKey = `${gid}:${game.qn}`; scheduleMockAnswers(); }
   const ph = game?.phase;
   $("sPhase").textContent = ph ? PHASE[ph] : "";
   $("sJoined").textContent = players.length;
   $("sAlive").textContent = ph === "lobby" ? players.length : alive().length;
-  $("sAnsLbl").textContent = "ענו";
-  if (ph !== "question") $("sAns").textContent = "";
+  $("sAnsLbl").textContent = ph === "preparing" ? "מוכנים" : "ענו";
+  if (ph !== "question" && ph !== "preparing") $("sAns").textContent = "";
   const M = mains(), R = reserves();
   const nextMain = M[game?.mainIdx ?? 0];
   const main = $("mainBtn");
@@ -183,6 +190,8 @@ function render() {
   main.disabled = true; main.onclick = null;
   status.textContent = "";
   $("manualReveal").hidden = ph !== "question" && ph !== "settling";
+  $("startFallback").hidden = ph !== "preparing";
+  $("startAnywayBtn").disabled = busy;
   revealBtn.disabled = busy;
   revealBtn.textContent = "חשיפה עכשיו";
   $("revealHint").textContent = "מסיים את זמן המענה וחושף את התשובה לפני הזמן.";
@@ -195,7 +204,7 @@ function render() {
   if (!ph || ph === "end") { main.textContent = "משחק חדש (פתיחת ההצטרפות)"; main.disabled = busy; main.onclick = newGame; if (ph === "end") showWinners(); return; }
   if (ph === "lobby") {
     main.textContent = nextMain ? `שאלה ראשונה · ${nextMain.pct}%` : "אין שאלות במשחק";
-    main.disabled = !nextMain || busy; main.onclick = () => openQ(false);
+    main.disabled = !nextMain || busy || players.length === 0; main.onclick = () => openQ(false);
     now.innerHTML = `<div class="meta">ההצטרפות פתוחה. כשהאולם מלא, פותחים את השאלה הראשונה.</div>`;
     return;
   }
@@ -206,6 +215,14 @@ function render() {
   if (cur && cur.qn === game.qn) {
     now.querySelector(".ans").textContent = `תשובה נכונה: ${LETTERS[cur.answer]} · ${game.opts[cur.answer]}`;
     if (cur.note) now.querySelector(".note").textContent = "משפט לחשיפה: " + cur.note;
+  }
+
+  if (ph === "preparing") {
+    main.textContent = nextMain ? `השאלה הבאה · ${nextMain.pct}%` : "הכרזה על הזוכים";
+    const step = () => { status.textContent = `מוכנים ${answered} מתוך ${game.aliveBefore}. השעון יתחיל אוטומטית כשכולם מוכנים.`; };
+    step(); tick = setInterval(step, 250);
+    const m = document.createElement("div"); m.className = "meta"; m.textContent = "מחכים לטלפונים. אם ההמתנה נמשכת, בקשו לפתוח את עמוד המשתתפים ולהשאיר אותו על המסך."; now.appendChild(m);
+    return;
   }
 
   if (ph === "reading") {
@@ -268,21 +285,22 @@ function openQ(useReserve) {
     const M = mains(), R = reserves();
     const q = useReserve ? R[game.resIdx ?? 0] : M[game.mainIdx ?? 0];
     if (!q) throw new Error("אין עוד שאלות.");
+    const activePlayers = (await db.getPlayers(gid)).filter(p => p.alive);
+    if (!activePlayers.length) throw new Error("יש להמתין להצטרפות המשתתפים לפני פתיחת שאלה.");
     const qn = (game.qn ?? -1) + 1;
     state.current = { qn, answer: q.answer, reserve: !!useReserve, note: q.note || "", pct: q.pct };
     await db.saveState(state);
     await db.patchGame(gid, {
-      phase: "question", acceptingAnswers: true, qn, title: q.title || "", q: q.q, opts: q.opts, pct: q.pct ?? 0, seconds: QUESTION_SECONDS, openedAt: db.SERVER_TIME, note: null,
+      phase: "preparing", acceptingAnswers: false, qn, title: q.title || "", q: q.q, opts: q.opts, pct: q.pct ?? 0, seconds: QUESTION_SECONDS, openedAt: null, note: null,
       isReserve: !!useReserve, ladderPos: useReserve ? game.ladderPos : game.mainIdx,
       mainIdx: useReserve ? game.mainIdx : game.mainIdx + 1, resIdx: useReserve ? game.resIdx + 1 : game.resIdx,
-      aliveBefore: alive().length, answer: null, counts: null, remaining: null, eliminated: null, final: false, winners: null
+      aliveBefore: activePlayers.length, answer: null, counts: null, remaining: null, eliminated: null, final: false, winners: null
     });
-    scheduleMockAnswers();
+    if (MOCK) await db.mock.botsReady(gid, qn);
   });
 }
 const startClock = () => act(async () => {
   await db.patchGame(gid, { phase: "question", acceptingAnswers: true, seconds: QUESTION_SECONDS, openedAt: db.SERVER_TIME });
-  scheduleMockAnswers();
 });
 function scheduleMockAnswers() {
   if (MOCK) {
@@ -299,6 +317,16 @@ $("reserveBtn").onclick = () => openQ(true);
 const reveal = () => act(() => revealNow(db, gid, game.qn));
 $("revealBtn").onclick = () => {
   if (game?.phase === "question" || game?.phase === "settling") reveal();
+};
+$("startAnywayBtn").onclick = () => {
+  if (game?.phase !== "preparing") return;
+  const button = $("startAnywayBtn"), key = `${gid}:${game.qn}`;
+  if (button.dataset.confirm === key) {
+    delete button.dataset.confirm; button.textContent = "התחלת השעון בלי להמתין";
+    act(() => db.startPreparedQuestion(gid, game.qn)); return;
+  }
+  button.dataset.confirm = key; button.textContent = "לחצו שוב להתחלה ללא כל הטלפונים";
+  setTimeout(() => { delete button.dataset.confirm; button.textContent = "התחלת השעון בלי להמתין"; }, 4000);
 };
 
 const endNow = () => act(async () => {

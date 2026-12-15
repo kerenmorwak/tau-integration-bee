@@ -5,7 +5,7 @@ import {
   signInWithPopup, signInWithRedirect, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot,
+  getFirestore, doc, collection, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, onSnapshot,
   query, where, writeBatch, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js?v=20261112-sound4";
@@ -62,7 +62,33 @@ export function watchConfig(cb) {
   return onSnapshot(doc(db, "config", "current"), s => cb(s.exists() ? s.data() : null), e => cb(null, e));
 }
 export function watchGame(gid, cb) {
-  return onSnapshot(doc(db, "games", gid), s => cb(s.exists() ? fix(s.data()) : null), e => cb(null, e));
+  const ref = doc(db, "games", gid);
+  const phases = { lobby: 0, preparing: 1, reading: 2, question: 3, settling: 4, reveal: 5, end: 6 };
+  let last = null, encoded = "", stopped = false, polling = false, problem = false, timer;
+  const accept = s => {
+    if (stopped || s.metadata.hasPendingWrites) return;
+    const value = s.exists() ? fix(s.data()) : null;
+    if (last && value && (value.qn < last.qn || (value.qn === last.qn && phases[value.phase] < phases[last.phase]))) return;
+    const next = JSON.stringify(value);
+    if (next !== encoded || problem) { last = value; encoded = next; problem = false; cb(value); }
+  };
+  const poll = async () => {
+    clearTimeout(timer);
+    if (stopped || polling) return;
+    if (document.visibilityState === "visible" && navigator.onLine !== false) {
+      polling = true;
+      try { accept(await getDocFromServer(ref)); }
+      catch (e) { if (!stopped) { problem = true; cb(last, e); } }
+      finally { polling = false; }
+    }
+    if (!stopped) timer = setTimeout(poll, ["preparing", "question", "settling"].includes(last?.phase) ? 1500 : 5000);
+  };
+  const resume = () => { if (document.visibilityState === "visible") poll(); };
+  const unsubscribe = onSnapshot(ref, accept, e => { problem = true; cb(last, e); });
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("online", resume);
+  timer = setTimeout(poll, 1500);
+  return () => { stopped = true; clearTimeout(timer); unsubscribe(); document.removeEventListener("visibilitychange", resume); window.removeEventListener("online", resume); };
 }
 export function watchPlayers(gid, cb) {
   return onSnapshot(collection(db, "games", gid, "players"),
@@ -73,6 +99,14 @@ export function watchPlayer(gid, uid, cb) {
 }
 export function watchAnswerCount(gid, qn, cb) {
   return onSnapshot(query(collection(db, "games", gid, "answers"), where("q", "==", qn)), s => cb(s.size), () => cb(0));
+}
+export function watchReadyCount(gid, qn, cb) {
+  return onSnapshot(query(collection(db, "games", gid, "ready"), where("q", "==", qn)), s => cb(s.size), () => cb(0));
+}
+export async function markReady(gid, qn) {
+  const uid = auth.currentUser.uid, ref = doc(db, "games", gid, "ready", `${qn}_${uid}`);
+  if ((await getDocFromServer(ref)).exists()) return;
+  await setDoc(ref, { uid, q: qn, at: serverTimestamp() });
 }
 export async function getAnswers(gid, qn) {
   const s = await getDocs(query(collection(db, "games", gid, "answers"), where("q", "==", qn)));
@@ -101,6 +135,15 @@ export async function newGame(base) {
   return gid;
 }
 export const patchGame = (gid, patch) => updateDoc(doc(db, "games", gid), withServerTime(patch));
+export async function startPreparedQuestion(gid, qn) {
+  const ref = doc(db, "games", gid);
+  return runTransaction(db, async tx => {
+    const s = await tx.get(ref);
+    if (!s.exists() || s.data().phase !== "preparing" || s.data().qn !== qn) return false;
+    tx.update(ref, { phase: "question", acceptingAnswers: true, openedAt: serverTimestamp() });
+    return true;
+  });
+}
 export async function updatePlayers(gid, list) {
   for (let i = 0; i < list.length; i += 400) {
     const b = writeBatch(db);
