@@ -90,10 +90,10 @@ export class Sound {
     o.frequency.exponentialRampToValueAtTime(220, t + build); o.connect(rg); o.start(t); this.track(o);
   }
   /** answers are being checked: if the clock already ran out the roll is playing; if revealed early, start one now */
-  roll() {
+  roll(build = 2.5) {
     if (!this.on) return;
     if (this.rollStart != null && this.now >= this.rollStart) return;
-    this.stop(); this.rollFrom(this.now, .35);
+    this.stop(); this.rollFrom(this.now, build);
   }
   crash(t, peak = .5, dur = 1.8) {
     const f = this.ac.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 4500; f.connect(this.env(t, peak, .003, dur, this.master, true));

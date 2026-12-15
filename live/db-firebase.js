@@ -19,6 +19,7 @@ const ms = v => (v && typeof v.toMillis === "function") ? v.toMillis() : (typeof
 const fix = data => {
   const out = { ...data };
   for (const k of ["openedAt", "joinedAt", "at", "createdAt"]) if (k in out) out[k] = ms(out[k]) ?? Date.now();
+  if ("revealedAt" in out) out.revealedAt = ms(out.revealedAt);
   return out;
 };
 const withServerTime = patch => {
@@ -182,7 +183,7 @@ export async function finishReveal(gid, qn, players, result) {
     const s = await tx.get(ref);
     if (!s.exists() || s.data().phase !== "settling" || s.data().qn !== qn) return false;
     players.forEach(({ id, patch }) => tx.update(doc(db, "games", gid, "players", id), patch));
-    tx.update(ref, { ...result, acceptingAnswers: false });
+    tx.update(ref, { ...result, acceptingAnswers: false, revealedAt: serverTimestamp() });
     return true;
   });
 }

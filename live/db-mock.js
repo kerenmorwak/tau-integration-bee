@@ -120,7 +120,7 @@ export async function finishReveal(gid, qn, players, result) {
     const s = read(), g = s.games[gid];
     if (!g || g.data.phase !== "settling" || g.data.qn !== qn) return false;
     players.forEach(({ id, patch }) => Object.assign(g.players[id], patch));
-    Object.assign(g.data, result, { acceptingAnswers: false });
+    Object.assign(g.data, result, { acceptingAnswers: false, revealedAt: Date.now() });
     write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-reveal", finish) : finish();

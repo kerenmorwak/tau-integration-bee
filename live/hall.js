@@ -20,6 +20,7 @@ export class Hall {
     this.size(); requestAnimationFrame(t => this.draw(t));
   }
   get capacity() { return this.seats.length; }
+  sweep(startedAt = null) { this.sweepAt = startedAt; }
   size() {
     const b = this.cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
     this.W = b.width; this.H = b.height; this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
@@ -47,7 +48,7 @@ export class Hall {
     });
     // empty the seats of players that left (new game)
     for (let i = sorted.length; i < this.order.length; i++) { const s = this.seats[this.order[i]]; if (s.pid) { s.pid = null; s.st = "empty"; } }
-    goingOut.sort((a, b) => a.x - b.x).forEach((s, i) => { s.st = "out"; s.t = now + (this.reduce ? 0 : i * (1400 / Math.max(1, goingOut.length))); });
+    goingOut.sort((a, b) => a.x - b.x).forEach((s, i) => { s.st = "out"; s.t = now + (this.reduce ? 0 : i * (650 / Math.max(1, goingOut.length))); });
     this.first = true;
   }
   rr(x, y, w, h, r) { const c = this.ctx; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
@@ -65,22 +66,31 @@ export class Hall {
     g.addColorStop(0, "rgba(246,199,68,.45)"); g.addColorStop(1, "rgba(246,199,68,0)");
     c.fillStyle = g; c.beginPath(); c.arc(W / 2, sy + sh * .78, sh * 1.1, 0, 7); c.fill();
     for (const s of this.seats) {
-      const t = Math.min(1, Math.max(0, (now - s.t) / 450));
+      const t = this.reduce ? 1 : Math.min(1, Math.max(0, (now - s.t) / 350));
       c.save(); c.translate(s.x, s.y); c.rotate(s.rot);
       const w = s.sz, h = s.sz * .8;
       if (s.st === "empty") {
         c.fillStyle = "#9a7650"; c.globalAlpha = .38; this.rr(-w / 2, -h / 2, w, h * .38, 2); c.fill();
         c.fillStyle = "#a8442f"; c.globalAlpha = .3; this.rr(-w / 2, -h / 2 + h * .42, w, h * .58, 2); c.fill();
       } else if (s.st === "lit") {
-        c.shadowColor = "rgba(246,199,68,.9)"; c.shadowBlur = 6 + 10 * (1 - t);
-        c.fillStyle = "#f6c744"; c.globalAlpha = .55 + .45 * t; this.rr(-w / 2, -h / 2, w, h, 3); c.fill();
+        const scanning = this.sweepAt != null;
+        // A soft travelling beam crosses every occupied seat. No full-screen strobe.
+        const travel = scanning && !this.reduce ? ((now - this.sweepAt) / 1150) % 1 : 0;
+        const position = (s.x / Math.max(1, W)) * .72 + (s.r / (this.rows - 1)) * .28;
+        const distance = Math.abs(position - travel);
+        const glow = scanning ? (this.reduce ? .45 : Math.exp(-Math.pow(distance / .15, 2))) : 0;
+        c.shadowColor = scanning ? "#ffe99c" : "rgba(246,199,68,.9)";
+        c.shadowBlur = scanning ? 6 + 22 * glow : 6 + 10 * (1 - t);
+        c.fillStyle = glow > .65 ? "#fff1b1" : "#f6c744";
+        c.globalAlpha = scanning ? .42 + .58 * glow : .55 + .45 * t;
+        this.rr(-w / 2, -h / 2, w, h, 3); c.fill();
       } else {
         if (now < s.t) { // waiting for its turn in the wave: still lit
           c.shadowColor = "rgba(246,199,68,.9)"; c.shadowBlur = 6; c.fillStyle = "#f6c744"; this.rr(-w / 2, -h / 2, w, h, 3); c.fill();
         } else {
-          if (t < 1) { c.fillStyle = "#e0644a"; c.globalAlpha = 1 - t; c.shadowColor = "#e0644a"; c.shadowBlur = 14; this.rr(-w / 2, -h / 2, w, h, 3); c.fill(); c.shadowBlur = 0; }
+          if (t < 1) { c.fillStyle = "#f6c744"; c.globalAlpha = 1 - t; c.shadowColor = "#f6c744"; c.shadowBlur = 12 * (1 - t); this.rr(-w / 2, -h / 2, w, h, 3); c.fill(); c.shadowBlur = 0; }
           c.globalAlpha = .9 * t; c.fillStyle = "#24272b"; this.rr(-w / 2, -h / 2, w, h, 3); c.fill();
-          c.strokeStyle = "rgba(224,100,74,.35)"; c.lineWidth = 1; c.stroke();
+          c.strokeStyle = "rgba(154,118,80,.25)"; c.lineWidth = 1; c.stroke();
         }
       }
       c.restore();

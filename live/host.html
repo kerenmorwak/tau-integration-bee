@@ -8,8 +8,8 @@
 <link rel="stylesheet" href="live.css">
 <style>
 /* Projector: question band on top, the hall as the hero, the ladder at the side. */
-body { padding: 16px; }
-.app { max-width: 1600px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "top top" "hall side"; grid-template-rows: auto minmax(0, 1fr); height: calc(100vh - 32px); }
+body { padding: 16px; overflow: hidden; }
+.app { max-width: 1920px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) clamp(180px, 20vw, 300px); grid-template-areas: "top top" "hall side"; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 32px); }
 .top { grid-area: top; display: flex; align-items: center; gap: 24px; background: var(--board); border: 2px solid rgba(248,248,245,.14); border-radius: 12px; padding: 14px 22px; min-height: 120px; }
 .brand { flex: none; text-align: center; border-inline-end: 2px solid var(--line); padding-inline-end: 22px; min-width: 150px; }
 .brand b { display: block; font-family: var(--f-latin); color: var(--honey); font-size: 3.2rem; line-height: .9; direction: ltr; }
@@ -30,12 +30,12 @@ body { padding: 16px; }
 .timer { flex: none; font-family: var(--f-latin); font-size: 4.4rem; line-height: 1; color: var(--honey); width: 100px; text-align: center; direction: ltr; }
 .timer.low { color: #ff9d7a; }
 
-.hall { grid-area: hall; position: relative; background: radial-gradient(80% 70% at 50% 100%, #3a4045 0%, var(--board) 75%); border-radius: 12px; border: 2px solid rgba(248,248,245,.1); width: 100%; height: 100%; min-height: 320px; overflow: hidden; }
+.hall { grid-area: hall; position: relative; background: radial-gradient(80% 70% at 50% 100%, #3a4045 0%, var(--board) 75%); border-radius: 12px; border: 2px solid rgba(248,248,245,.1); width: 100%; height: 100%; min-height: 0; overflow: hidden; }
 .hall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .count { position: absolute; top: 16px; right: 22px; pointer-events: none; }
 .count b { display: block; font-family: var(--f-latin); font-size: clamp(3.6rem, 7vw, 7rem); line-height: .85; color: var(--honey); direction: ltr; text-align: right; text-shadow: 0 0 30px rgba(246,199,68,.35); font-variant-numeric: tabular-nums; }
 .count span { font-family: var(--f-display); color: var(--mist); font-size: 1.2rem; }
-.banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); background: var(--honey); color: var(--slate); font-family: var(--f-display); font-size: clamp(1.6rem, 3.4vw, 3rem); padding: 12px 34px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.45); text-align: center; white-space: nowrap; }
+.banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); background: var(--honey); color: var(--slate); font-family: var(--f-display); font-size: clamp(1.3rem, 3.4vw, 3rem); padding: 12px 24px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.45); text-align: center; max-width: 92%; width: max-content; }
 .banner small { display: block; font-family: var(--f-body); font-weight: 700; font-size: .42em; }
 .joinbox { position: absolute; top: 16px; left: 18px; display: flex; gap: 18px; align-items: center; background: rgba(31,34,37,.9); border: 2px solid var(--line); border-radius: 14px; padding: 16px 20px; }
 .joinbox .qr { width: 190px; height: 190px; background: var(--chalk); border-radius: 10px; padding: 10px; }
@@ -48,7 +48,7 @@ body { padding: 16px; }
 .winners { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(31,34,37,.82); }
 .winners .box { text-align: center; }
 .winners h2 { font-family: var(--f-display); font-weight: 400; color: var(--honey); font-size: clamp(2rem, 4vw, 3.4rem); margin: 0 0 18px; }
-.winners ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 420px; }
+.winners ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; width: min(420px, 85vw); }
 .winners li { display: flex; justify-content: space-between; align-items: baseline; gap: 30px; background: var(--slate-2); border: 2px solid var(--line); border-radius: 10px; padding: 10px 24px; font-size: 1.5rem; font-weight: 700; }
 .winners li:first-child { background: var(--honey); color: var(--slate); border-color: var(--honey); font-size: 2.3rem; }
 .winners li i { font-style: normal; font-family: var(--f-latin); letter-spacing: .03em; opacity: .8; }
@@ -68,9 +68,72 @@ body { padding: 16px; }
 .sound button { background: transparent; border: 0; color: var(--chalk); font-weight: 700; cursor: pointer; padding: 4px 6px; }
 .sound button[aria-pressed="true"] { color: var(--honey); }
 .sound input { width: 90px; accent-color: var(--honey); }
+.suspense { position: absolute; top: 20px; inset-inline: 16px; text-align: center; font-family: var(--f-display); font-size: clamp(1rem, 2.5vw, 2rem); color: var(--honey-soft); text-shadow: 0 2px 12px #000; pointer-events: none; }
 .signin { grid-column: 1 / -1; display: grid; place-items: center; min-height: 60vh; text-align: center; gap: 12px; }
 .signin h1 { font-family: var(--f-display); font-weight: 400; color: var(--honey); margin: 0; }
-@media (max-width: 1000px) { .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "hall" "side"; height: auto; grid-template-rows: auto; } .hall { height: auto; aspect-ratio: 16 / 10; } .joinbox .qr { width: 120px; height: 120px; } }
+@media (max-width: 1100px), (max-height: 700px) {
+  body { padding: 10px; }
+  .app { height: calc(100dvh - 20px); gap: 9px; }
+  .top { gap: 12px; padding: 10px 12px; min-height: 0; }
+  .brand { min-width: 84px; padding-inline-end: 12px; }
+  .brand b { font-size: 2.8rem; }
+  .brand span, .q-meta { font-size: .85rem; }
+  .q-text { font-size: clamp(1.1rem, 2.35vw, 1.8rem); }
+  .opts { gap: 6px; margin-top: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opt { padding: 6px 9px; font-size: 1rem; gap: 7px; }
+  .q-note { font-size: .95rem; margin-top: 6px; }
+  .timer { font-size: 3rem; width: 54px; }
+  .joinbox { gap: 10px; padding: 10px; max-width: calc(100% - 120px); }
+  .joinbox .qr { width: 100px; height: 100px; flex: none; }
+  .joinbox b { font-size: 1.2rem; }
+  .joinbox .url { font-size: .7rem; overflow-wrap: anywhere; }
+  .count { top: 12px; right: 14px; }
+  .count b { font-size: clamp(2.8rem, 6vw, 5rem); }
+  .count span { font-size: .9rem; }
+  .ladder { padding: 10px; }
+  .ladder h2 { font-size: 1.05rem; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "hall" "side"; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 40px; }
+  .top { gap: 8px; }
+  .brand { min-width: 64px; padding-inline-end: 8px; }
+  .brand b { font-size: 2.2rem; }
+  .brand span, .q-meta { font-size: .72rem; }
+  .q-text { font-size: clamp(1rem, 2.8vw, 1.3rem); line-height: 1.25; }
+  .opt { font-size: .85rem; padding: 5px 6px; gap: 5px; }
+  .opt .k, .opt .n { font-size: 1.1rem; }
+  .timer { font-size: 2.3rem; width: 35px; }
+  .ladder { padding: 5px; }
+  .ladder h2 { display: none; }
+  .ladder ol { display: flex; justify-content: space-around; gap: 2px; }
+  .ladder li { flex-direction: column; padding: 3px; font-size: .65rem; }
+  .ladder li b { font-size: 1.1rem; }
+  .sound { bottom: 5px; right: 8px; padding: 3px 5px; gap: 4px; font-size: .8rem; }
+  .sound input { width: 55px; }
+  .mock-tag { bottom: 6px; font-size: .6rem; padding: 2px 5px; }
+  .lift { font-size: 1rem; }
+  .winners h2 { font-size: 1.5rem; margin-bottom: 8px; }
+  .winners li { font-size: 1rem; padding: 5px 12px; }
+  .winners li:first-child { font-size: 1.5rem; }
+  .winners ol { gap: 4px; width: min(340px, 78vw); }
+  .winners p { font-size: .8rem; margin: 6px 0; }
+}
+@media (max-width: 480px) {
+  body { padding: 6px; }
+  .app { height: calc(100dvh - 12px); gap: 6px; }
+  .top { flex-wrap: wrap; padding: 8px; }
+  .brand { order: 0; border: 0; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .brand b { font-size: 1.8rem; }
+  .timer { order: 1; margin-inline-start: auto; font-size: 1.8rem; }
+  .question { order: 2; flex-basis: 100%; }
+  .joinbox { left: 8px; top: 8px; max-width: calc(100% - 90px); gap: 6px; }
+  .joinbox .qr { width: 72px; height: 72px; padding: 4px; }
+  .joinbox b { font-size: .95rem; }
+  .joinbox span { font-size: .7rem; }
+  .joinbox .url { display: none; }
+  .count { right: 8px; }
+  .count span { font-size: .75rem; }
+}
 </style>
 </head>
 <body>
@@ -85,7 +148,7 @@ body { padding: 16px; }
   </section>
 
   <header class="top" id="top" hidden>
-    <div class="brand"><b id="pct">1%</b><span id="pctLbl">האחוזון העליון</span></div>
+    <div class="brand"><span id="pctLbl">האחוזון העליון</span><b id="pct">1%</b></div>
     <div class="question">
       <div class="q-meta" id="qmeta">Integration Bee</div>
       <div class="q-text" id="qtext">סרקו את הברקוד ותפסו כיסא באולם</div>
@@ -98,10 +161,11 @@ body { padding: 16px; }
   <section class="hall" id="hall" hidden aria-label="מפת אולם לב">
     <canvas id="cv"></canvas>
     <div class="count"><b id="count">0</b><span id="countLbl">התיישבו באולם</span></div>
+    <div class="suspense" id="suspense" role="status" hidden>מי ממשיכים לשלב הבא?</div>
     <div class="joinbox" id="joinbox"><div class="qr" id="qr"></div><div><b>הצטרפו<br>מהטלפון</b><span>סורקים, מקלידים שם,<br>ומקבלים כיסא</span><span class="url" id="joinUrl"></span></div></div>
     <div class="lift" id="lift" hidden>הרימו את הטלפונים!</div>
     <div class="banner" id="banner" hidden></div>
-    <div class="winners" id="winners" hidden><div class="box"><h2 id="winTitle"></h2><ol id="winList"></ol><p id="winNote"></p></div></div>
+    <div class="winners" id="winners" hidden><div class="box"><h2 id="winTitle"></h2><ol id="winList"></ol></div></div>
   </section>
 
   <aside class="side" id="side" hidden>
@@ -112,15 +176,17 @@ body { padding: 16px; }
 <div class="sound" id="soundBox" hidden>
   <button type="button" id="soundBtn" aria-pressed="false">הפעלת סאונד</button>
   <input type="range" id="vol" min="0" max="1" step="0.05" value="0.35" aria-label="עוצמה">
+  <button type="button" id="fullBtn">מסך מלא</button>
 </div>
 <script src="vendor/qrcode.js"></script>
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK, link } from "./db.js?v=20261215-sync";
-import { Hall } from "./hall.js?v=20261112-sound4";
+import db, { MOCK, link } from "./db.js?v=20261215-lights";
+import { Hall } from "./hall.js?v=20261215-reveal";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 import { autoReveal, autoPrepare } from "./admin.js?v=20261215-sync";
-import { Sound } from "./sound.js?v=20261112-sound4";
+import { Sound } from "./sound.js?v=20261215-reveal";
+import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261215-lights";
 const sound = new Sound();
 function cue() {
   const ph = game?.phase;
@@ -129,8 +195,8 @@ function cue() {
   if (ph === "lobby") sound.lobby();
   else if (ph === "reading" || ph === "preparing") sound.reading();
   else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (Date.now() - game.openedAt) / 1000));
-  else if (ph === "settling") sound.roll();
-  else if (ph === "reveal") sound.reveal(game.eliminated ?? 0);
+  else if (ph === "settling" || sequence.stage === "scan") sound.roll(SWEEP_MS / 1000);
+  else if (ph === "reveal" && sequence.stage !== "idle") sound.reveal(game.eliminated ?? 0);
   else if (ph === "end") sound.fanfare();
 }
 let autoKey = null, autoCancel = () => {};
@@ -138,6 +204,27 @@ const $ = id => document.getElementById(id);
 if (MOCK) document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>');
 
 let hall, gid = null, game = null, players = [], unsub = [], answered = 0, tick = null, lastPhaseKey = "";
+const roundKey = () => `${gid}:${game?.qn}`;
+const resultsVisible = () => game?.phase === "end" || (game?.phase === "reveal" && sequence.stage === "result");
+function paintPlayers() {
+  if (!hall) return;
+  const hold = ["question", "settling"].includes(game?.phase) || (game?.phase === "reveal" && !["cut", "result"].includes(sequence.stage));
+  hall.update(hold ? players.map(p => ({ ...p, alive: p.alive || p.outQ === game.qn })) : players);
+}
+const sequence = new RevealSequence({
+  scan: startedAt => {
+    hall?.sweep(startedAt); paintPlayers();
+    $("suspense").hidden = false; $("suspense").textContent = "מי ממשיכים לשלב הבא?";
+    $("count").parentElement.hidden = true; banner("");
+    if (sound.on) sound.roll(SWEEP_MS / 1000);
+  },
+  cut: () => {
+    hall?.sweep(); paintPlayers();
+    $("suspense").textContent = "";
+    if (sound.on) sound.reveal(game.eliminated ?? 0);
+  },
+  result: () => { $("suspense").hidden = true; render(); }
+});
 
 db.onAdmin((u, error) => {
   $("signin").hidden = !!u;
@@ -151,21 +238,28 @@ $("soundBtn").onclick = async () => {
   try { await sound.enable(); sound.setVolume(+$("vol").value); $("soundBtn").textContent = "סאונד פועל"; $("soundBtn").setAttribute("aria-pressed", "true"); cue(); } catch { $("soundBtn").textContent = "הסאונד לא הופעל, לחצו לניסיון חוזר"; }
 };
 $("vol").oninput = e => sound.setVolume(+e.target.value);
+$("fullBtn").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { $("fullBtn").textContent = "אפשר להגדיל בחלון הדפדפן"; }
+};
+document.addEventListener("fullscreenchange", () => { $("fullBtn").textContent = document.fullscreenElement ? "יציאה ממסך מלא" : "מסך מלא"; });
 $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textContent = "ההתחברות נכשלה: " + (e.code || e.message)));
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261215-sync"), location.href).href;
+  const url = new URL(link("play.html", "v=20261215-lights"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
   db.watchConfig(c => {
     const next = c?.gameId || null;
     if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
-    unsub.forEach(f => f()); unsub = []; gid = next; game = null; players = []; lastPhaseKey = "";
+    unsub.forEach(f => f()); unsub = []; sequence.reset(); hall.sweep(); $("suspense").hidden = true; gid = next; game = null; players = []; lastPhaseKey = "";
     if (!gid) { render(); return; }
     unsub.push(db.watchGame(gid, g => { game = g; render(); }));
-    unsub.push(db.watchPlayers(gid, p => { players = p; hall.update(p); render(); }));
+    unsub.push(db.watchPlayers(gid, p => { players = p; paintPlayers(); render(); }));
   });
 }
 
@@ -182,21 +276,24 @@ function watchAnswers() {
 const alive = () => players.filter(p => p.alive);
 function setCount(n, lbl) { $("count").textContent = n; $("countLbl").textContent = lbl; }
 function renderCount() {
+  const pending = sequence.key === roundKey() && ["scan", "cut"].includes(sequence.stage);
+  $("count").parentElement.hidden = pending;
+  if (pending) return;
   if (!game) return setCount(0, "התיישבו באולם");
   if (game.phase === "lobby") return setCount(players.length, "התיישבו באולם");
   if (game.phase === "preparing") return setCount(answered, `טלפונים מוכנים מתוך ${game.aliveBefore}`);
   if (game.phase === "question") return setCount(answered, `ענו מתוך ${game.aliveBefore ?? alive().length}`);
   if (game.phase === "reading") return setCount(alive().length, "במשחק");
-  return setCount(alive().length, "נשארו במשחק");
+  return setCount(game.remaining ?? alive().length, "ענו נכון");
 }
 
 const asking = () => ["preparing", "reading", "question", "settling"].includes(game?.phase);
 function renderLadder() {
   const L = game?.ladder || [];
   $("ladder").innerHTML = L.map((p, i) => ({ p, i })).reverse().map(({ p, i }) => {
-    const pos = game.ladderPos ?? -1, live = game.phase !== "lobby";
-    const cls = !live ? "" : (i === pos && !game.isReserve && asking()) ? "now" : (i < pos || (i === pos && !asking()) || (i === pos && game.isReserve)) ? "done" : "";
-    const n = game.passed?.[i]; return `<li class="${cls}"><b>${p}%</b><span>${n != null ? n + " עברו" : ""}</span></li>`;
+    const pos = game.ladderPos ?? -1, live = game.phase !== "lobby", pending = game.phase === "reveal" && !resultsVisible();
+    const cls = !live ? "" : (i === pos && !game.isReserve && (asking() || pending)) ? "now" : (i < pos || (i === pos && !asking()) || (i === pos && game.isReserve)) ? "done" : "";
+    const n = i === pos && pending ? null : game.passed?.[i]; return `<li class="${cls}"><b>${p}%</b><span>${n != null ? n + " עברו" : ""}</span></li>`;
   }).join("");
   $("extra").hidden = !(game?.isReserve && asking());
 }
@@ -204,7 +301,7 @@ function renderLadder() {
 function renderOpts() {
   const box = $("opts"); box.innerHTML = "";
   if (!game || !game.opts || game.phase === "lobby") return;
-  const reveal = game.phase === "reveal" || game.phase === "end";
+  const reveal = resultsVisible();
   const total = (game.counts || []).reduce((a, b) => a + b, 0);
   game.opts.forEach((o, i) => {
     const el = document.createElement("div");
@@ -223,7 +320,7 @@ function runTimer() {
   const step = () => {
     const left = Math.max(0, Math.ceil(game.seconds - (Date.now() - game.openedAt) / 1000));
     $("timer").textContent = left; $("timer").classList.toggle("low", left <= 3);
-    if (left <= 0) clearInterval(tick);
+    if (left <= 0) { clearInterval(tick); sequence.start(roundKey()); }
   };
   step(); tick = setInterval(step, 250);
 }
@@ -233,19 +330,28 @@ function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; ret
 function render() {
   watchAnswers();
   const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
-  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game) : () => {}; } renderCount(); renderLadder();
+  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game) : () => {}; }
   const phase = game?.phase || "none";
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;
-  if (changed) cue();
+  if (sequence.key && (sequence.key !== roundKey() || ["none", "lobby", "preparing", "reading", "end"].includes(phase))) {
+    sequence.reset(); hall?.sweep(); $("suspense").hidden = true;
+  }
+  if (phase === "settling") sequence.start(roundKey());
+  if (phase === "reveal") {
+    const timing = revealTiming(game);
+    sequence.reveal(roundKey(), timing ? performance.now() + timing.startAt - Date.now() : undefined);
+  }
+  paintPlayers(); renderCount(); renderLadder();
+  if (changed && phase !== "reveal" && phase !== "settling") cue();
   $("joinbox").hidden = phase !== "lobby" && phase !== "none";
   $("winners").hidden = phase !== "end";
-  $("lift").hidden = phase !== "reveal";
+  $("lift").hidden = phase !== "reveal" || !resultsVisible();
   if (phase === "none" || phase === "lobby") $("qnote").hidden = true;
   if (phase === "none") { $("qtext").textContent = "אין משחק פתוח. פותחים משחק חדש בלוח הבקרה."; $("qmeta").textContent = ""; $("pct").textContent = "1%"; banner(""); return; }
   if (phase === "preparing") {
     $("pct").textContent = game.isReserve ? "+" : game.pct + "%";
-    $("pctLbl").textContent = "מתכוננים לשאלה";
+    $("pctLbl").textContent = game.isReserve ? "שאלת חיזוק" : "שאלת ה־";
     $("qmeta").textContent = "מתכוננים לשאלה הבאה";
     $("qtext").textContent = "השאירו את עמוד המשחק פתוח בטלפונים";
     $("opts").innerHTML = ""; $("qnote").hidden = true; runTimer(); banner(""); return;
@@ -257,19 +363,16 @@ function render() {
     banner(""); renderOpts(); runTimer(); return;
   }
   $("pct").textContent = game.isReserve ? "+" : game.pct + "%";
-  $("pctLbl").textContent = game.isReserve ? "שאלת חיזוק" : "מהקהל יענו נכון";
-  $("qmeta").textContent = (game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length} · שאלת ה־${game.pct}%`) + (game.title ? ` · ${game.title}` : "");
+  $("pctLbl").textContent = game.isReserve ? "שאלת חיזוק" : "שאלת ה־";
+  $("qmeta").textContent = (game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length}`) + (game.title ? ` · ${game.title}` : "");
   $("qtext").textContent = game.q;
-  if (changed) { renderOpts(); runTimer(); }
+  if (changed || resultsVisible()) { renderOpts(); runTimer(); }
   if (phase === "question" || phase === "reading") banner("");
-  const showNote = (phase === "reveal" || phase === "end") && game.note;
+  const showNote = resultsVisible() && game.note;
   $("qnote").hidden = !showNote; if (showNote) $("qnote").textContent = game.note;
-  if (phase === "reveal" && changed) {
+  if (phase === "reveal" && resultsVisible()) {
     const out = game.eliminated ?? 0, rem = game.remaining ?? 0;
-    setTimeout(() => {
-      if (game.phase !== "reveal") return;
-      banner(rem === 0 ? `כולם נפסלו!<small>זוכה מי שהגיע הכי רחוק</small>` : game.final ? `${rem} ${rem === 1 ? "הגיע/ה" : "הגיעו"} לאחוזון העליון!` : out === 0 ? `כולם צדקו!<small>${rem} ממשיכים</small>` : `${out} נפסלו<small>${rem} ממשיכים</small>`);
-    }, 1700);
+    banner(rem === 0 ? `כולם נפסלו!<small>זוכה מי שהגיע הכי רחוק</small>` : `${rem} ענו נכון<small>${out === 0 ? "כולם ממשיכים!" : out + " נפסלו"}</small>`);
   }
   if (phase === "end") {
     banner("");
@@ -277,7 +380,6 @@ function render() {
     $("winTitle").textContent = w.length ? (game.remaining > 0 && game.final ? "הגיעו לאחוזון העליון" : "הזוכים") : "אין זוכים";
     $("winList").innerHTML = "";
     w.slice(0, 5).forEach(x => { const li = document.createElement("li"); li.innerHTML = `<span></span><i></i>`; li.firstChild.textContent = x.name; li.lastChild.textContent = fmtSec(x.ms); $("winList").appendChild(li); });
-    $("winNote").textContent = w.length > 1 ? "בשוויון מכריע זמן התשובה המהיר ביותר" : "";
   }
 }
 </script>

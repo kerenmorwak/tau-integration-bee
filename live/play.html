@@ -11,7 +11,10 @@
 /* Phone: one full-screen state at a time. The background colour is the signal the hall sees. */
 body { min-height: 100%; display: flex; flex-direction: column; transition: background .35s, color .35s; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
 body.lit { background: var(--honey); color: var(--slate); }
-body.out { background: var(--out-bg); color: #f6c9bf; }
+body.out { background: #17191c; color: var(--mist); }
+body.pulse { color: var(--slate); animation: reveal-pulse 1.15s ease-in-out infinite; animation-delay: var(--pulse-offset, 0ms); }
+@keyframes reveal-pulse { 0%,100% { background: #aa892d; } 50% { background: #f6c744; } }
+@media (prefers-reduced-motion: reduce) { body.pulse { animation: none; background: var(--honey); } }
 header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 700; }
 header .brand { font-family: var(--f-latin); font-size: 1.5rem; letter-spacing: .03em; direction: ltr; }
 header .me { opacity: .8; font-size: .95rem; }
@@ -49,7 +52,8 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK } from "./db.js?v=20261215-sync";
+import db, { MOCK } from "./db.js?v=20261215-lights";
+import { presentationStage } from "./reveal-sequence.js?v=20261215-lights";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 const $ = id => document.getElementById(id);
 const main = $("main");
@@ -63,6 +67,7 @@ const keepAwake = async () => { try { wake = await navigator.wakeLock?.request("
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 
 let uid, gid = null, game = null, me = null, unsub = [], tick = null, myChoice = {}, lastKey = "", sending = false;
+let presentationTimer = null;
 // Store only server-confirmed choices. The server still enforces one answer.
 const choiceKey = () => `tau-bee-choices-${gid}-${uid}`;
 const loadChoices = () => {
@@ -114,10 +119,12 @@ db.watchConfig(c => {
 });
 
 function render() {
-  clearInterval(tick);
+  clearInterval(tick); clearTimeout(presentationTimer);
   $("me").textContent = me ? me.name : "";
   if (!gid || !game) return screen("", `<h1>עוד אין משחק פתוח</h1><p class="sub">ההצטרפות תיפתח בקרוב. השאירו את הדף פתוח.</p>`);
-  const key = [game.phase, game.qn, me?.alive, !!me].join("|");
+  const presentation = presentationStage(game);
+  if (presentation.nextAt) presentationTimer = setTimeout(() => { lastKey = ""; render(); }, Math.max(0, presentation.nextAt - Date.now()) + 10);
+  const key = [game.phase, game.qn, me?.alive, !!me, presentation.stage].join("|");
   if (key === lastKey && game.phase !== "question") return;
   lastKey = key;
 
@@ -148,9 +155,20 @@ function render() {
     return;
   }
 
+  const activeThisRound = me.alive || me.outQ === game.qn;
+  if (presentation.stage === "scan") {
+    if (!activeThisRound) return spectator();
+    document.body.style.setProperty("--pulse-offset", `${-((Date.now() - (presentation.startAt || Date.now())) % 1150)}ms`);
+    return screen("pulse", `<h1>מי ממשיכים לשלב הבא?</h1><p>הרימו את הטלפונים!</p><p class="sub">מיד התוצאות</p>`);
+  }
+  if (presentation.stage === "cut") {
+    if (!activeThisRound) return spectator();
+    return screen(me.alive ? "lit" : "out", `<h1>${me.alive ? "האור שלך נשאר דולק" : "האור שלך כבה"}</h1><p class="sub">מיד התוצאות</p>`);
+  }
+
   if (game.phase === "question" || game.phase === "reading" || game.phase === "settling") {
     const qn = game.qn, reading = game.phase === "reading", settling = game.phase === "settling";
-    if (!me.alive) return spectator();
+    if (!activeThisRound) return spectator();
     if (!reading) restoreAnswer(qn);
     const checking = restoring.has(`${gid}:${qn}`);
     const picked = myChoice[qn];
@@ -213,10 +231,10 @@ function countdown() {
     c.textContent = left; c.classList.toggle("low", left <= 3);
     if (left <= 0 || !game.acceptingAnswers) {
       clearInterval(tick);
-      if (myChoice[game.qn] == null) { main.querySelectorAll(".opts button").forEach(x => (x.disabled = true)); $("state").textContent = "הזמן נגמר. בודקים תשובות..."; }
+      lastKey = ""; render();
     }
   };
-  step(); tick = setInterval(step, 250);
+  step(); if (game?.phase === "question" && Date.now() < game.openedAt + game.seconds * 1000) tick = setInterval(step, 250);
 }
 </script>
 </body>
