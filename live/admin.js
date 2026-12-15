@@ -27,18 +27,31 @@ export async function revealNow(db, gid, qn) {
   });
 }
 
-/** Calls revealNow once, GRACE_MS after the question's clock runs out. Returns a cancel function. */
+/** Reveal when every active player has answered, or after the deadline and grace period. */
 export function autoReveal(db, gid, game, onError) {
   if (!["question", "settling"].includes(game?.phase) || !game.openedAt) return () => {};
   const due = game.phase === "settling" ? 3000 : game.openedAt + game.seconds * 1000 + GRACE_MS - Date.now();
-  let cancelled = false, timer;
+  let cancelled = false, running = false, allAnswered = false, timer, unsubscribe = () => {};
   const run = async () => {
+    if (cancelled || running) return;
+    running = true;
     try { await revealNow(db, gid, game.qn); }
     catch (error) {
       (onError || console.error)(error);
       if (!cancelled) timer = setTimeout(run, 3000);
     }
+    finally { running = false; }
   };
   timer = setTimeout(run, Math.max(0, due));
-  return () => { cancelled = true; clearTimeout(timer); };
+  const expected = game.aliveBefore;
+  if (game.phase === "question" && Number.isInteger(expected) && expected > 0) {
+    unsubscribe = db.watchAnswerCount(gid, game.qn, count => {
+      if (cancelled || running || allAnswered || count < expected) return;
+      allAnswered = true;
+      clearTimeout(timer);
+      // Schedule outside the snapshot callback, including synchronous rehearsal snapshots.
+      timer = setTimeout(run, 0);
+    });
+  }
+  return () => { cancelled = true; clearTimeout(timer); unsubscribe(); };
 }

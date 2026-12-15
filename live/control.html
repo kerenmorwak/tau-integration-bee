@@ -26,6 +26,10 @@ h2 { font-family: var(--f-display); font-weight: 400; font-size: 1.3rem; margin:
 .now .ans { color: var(--ok); font-weight: 700; margin-top: 4px; }
 .actions { display: grid; gap: 10px; }
 .actions .main { font-size: 1.3rem; padding: 18px; }
+.question-status { min-height: 1.5em; margin: 0; color: var(--honey-soft); font-weight: 700; }
+.manual-reveal { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.manual-reveal .btn { flex: 0 0 auto; min-height: 44px; padding: 8px 12px; font-size: .9rem; }
+.manual-reveal .hint { flex: 1 1 200px; margin: 0; }
 .actions .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .actions .row .btn { flex: 1 1 160px; }
 .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: .95rem; }
@@ -69,9 +73,14 @@ textarea { resize: vertical; min-height: 44px; }
         <div class="stat"><span id="sAnsLbl">ענו</span><b id="sAns"></b></div>
       </div>
       <div class="now" id="now"></div>
-      <p class="hint" id="timingHint">כל שאלה נפתחת מיד ל־15 שניות, כולל זמן ההקראה. התשובה נחשפת אוטומטית בסיום.</p>
+      <p class="hint" id="timingHint">כל שאלה נפתחת מיד ל־15 שניות, כולל זמן ההקראה. התשובה נחשפת אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
       <div class="actions">
-        <button class="btn btn-honey main" id="mainBtn" type="button">משחק חדש</button>
+        <p class="question-status" id="questionStatus"></p>
+        <button class="btn btn-honey main" id="mainBtn" type="button" aria-describedby="questionStatus">משחק חדש</button>
+        <div class="manual-reveal" id="manualReveal" hidden>
+          <button class="btn btn-ghost" id="revealBtn" type="button" aria-describedby="revealHint">חשיפה עכשיו</button>
+          <p class="hint" id="revealHint">מסיים את זמן המענה וחושף את התשובה לפני הזמן.</p>
+        </div>
         <div class="row">
           <button class="btn btn-ghost" id="reserveBtn" type="button" hidden>שאלת חיזוק</button>
           <button class="btn btn-ghost" id="endBtn" type="button" hidden>סיום עכשיו והכרזה</button>
@@ -110,7 +119,7 @@ textarea { resize: vertical; min-height: 44px; }
 let cfgSeen = false;
 import db, { MOCK, link } from "./db.js?v=20261112-sound4";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal } from "./admin.js?v=20261118-auto15";
+import { revealNow, autoReveal } from "./admin.js?v=20261215-auto-reveal";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
 $("hostLink").href = link("host.html"); $("playLink").href = link("play.html");
@@ -169,6 +178,14 @@ function render() {
   const M = mains(), R = reserves();
   const nextMain = M[game?.mainIdx ?? 0];
   const main = $("mainBtn");
+  const status = $("questionStatus");
+  const revealBtn = $("revealBtn");
+  main.disabled = true; main.onclick = null;
+  status.textContent = "";
+  $("manualReveal").hidden = ph !== "question" && ph !== "settling";
+  revealBtn.disabled = busy;
+  revealBtn.textContent = "חשיפה עכשיו";
+  $("revealHint").textContent = "מסיים את זמן המענה וחושף את התשובה לפני הזמן.";
   $("reserveBtn").hidden = !(ph === "reveal" && !game.final && (game.resIdx ?? 0) < R.length) && !(ph === "lobby" && false);
   $("endBtn").hidden = !(ph === "reveal" && !game.final) && ph !== "question" && ph !== "reading";
   $("newBtn").hidden = !ph || ph === "end";
@@ -198,12 +215,19 @@ function render() {
     return;
   }
 
-  if (ph === "settling") { main.textContent = "בודקים תשובות... לחצו לניסיון חוזר"; main.disabled = busy; main.onclick = reveal; return; }
+  if (ph === "settling") {
+    main.textContent = nextMain ? `השאלה הבאה · ${nextMain.pct}%` : "הכרזה על הזוכים";
+    status.textContent = "בודקים תשובות. ההתקדמות תתאפשר לאחר החשיפה.";
+    revealBtn.textContent = "ניסיון חשיפה נוסף";
+    $("revealHint").textContent = "אם החשיפה מתעכבת, אפשר לנסות שוב.";
+    return;
+  }
   if (ph === "question") {
-    main.disabled = busy; main.onclick = reveal;
+    main.textContent = nextMain ? `השאלה הבאה · ${nextMain.pct}%` : "הכרזה על הזוכים";
     const step = () => {
       const left = Math.max(0, Math.ceil(game.seconds - (Date.now() - game.openedAt) / 1000));
-      main.textContent = left > 0 ? `חשיפה עכשיו (נותרו ${left} שנ׳ למענה)` : "חושפים...";
+      status.textContent = left > 0 ? `נותרו ${left} שניות למענה. החשיפה אוטומטית.` : "הזמן נגמר. התשובה נחשפת אוטומטית...";
+      revealBtn.disabled = busy || left === 0;
       if (left <= 0) clearInterval(tick);
     };
     step(); tick = setInterval(step, 250);
@@ -273,6 +297,9 @@ function scheduleMockAnswers() {
 $("reserveBtn").onclick = () => openQ(true);
 
 const reveal = () => act(() => revealNow(db, gid, game.qn));
+$("revealBtn").onclick = () => {
+  if (game?.phase === "question" || game?.phase === "settling") reveal();
+};
 
 const endNow = () => act(async () => {
   const winners = rankWinners({ stay: [], alive: alive() }).slice(0, 5);

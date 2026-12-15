@@ -87,7 +87,7 @@ body { padding: 16px; }
   <header class="top" id="top" hidden>
     <div class="brand"><b id="pct">1%</b><span id="pctLbl">האחוזון העליון</span></div>
     <div class="question">
-      <div class="q-meta" id="qmeta">הפוגה בגמר · Integration Bee</div>
+      <div class="q-meta" id="qmeta">Integration Bee</div>
       <div class="q-text" id="qtext">סרקו את הברקוד ותפסו כיסא באולם</div>
       <div class="opts" id="opts"></div>
       <div class="q-note" id="qnote" hidden></div>
@@ -119,7 +119,7 @@ let cfgSeen = false;
 import db, { MOCK, link } from "./db.js?v=20261112-sound4";
 import { Hall } from "./hall.js?v=20261112-sound4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal } from "./admin.js?v=20261118-auto15";
+import { autoReveal } from "./admin.js?v=20261215-auto-reveal";
 import { Sound } from "./sound.js?v=20261112-sound4";
 const sound = new Sound();
 function cue() {
@@ -242,7 +242,7 @@ function render() {
   if (phase === "none") { $("qtext").textContent = "אין משחק פתוח. פותחים משחק חדש בלוח הבקרה."; $("qmeta").textContent = ""; $("pct").textContent = "1%"; banner(""); return; }
   if (phase === "lobby") {
     $("pct").textContent = "1%"; $("pctLbl").textContent = "האחוזון העליון";
-    $("qmeta").textContent = "הפוגה בגמר · Integration Bee";
+    $("qmeta").textContent = "Integration Bee";
     $("qtext").textContent = "סרקו את הברקוד ותפסו כיסא באולם"; $("qtext").style.direction = "";
     banner(""); renderOpts(); runTimer(); return;
   }
