@@ -52,7 +52,7 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK } from "./db.js?v=20261216-speed2";
+import db, { MOCK } from "./db.js?v=20261216-reset3";
 import { presentationStage } from "./reveal-sequence.js?v=20261215-lights";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 const $ = id => document.getElementById(id);
@@ -121,13 +121,17 @@ db.watchConfig((c, error) => {
   if (error) { connection(error); return; }
   const next = c?.gameId || null;
   if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
+  clearInterval(tick); clearTimeout(presentationTimer);
   unsub.forEach(f => f()); unsub = []; gid = next; game = null; me = null; myChoice = loadChoices(); lastKey = ""; answerChecks = new Set(); restoring = new Set();
   if (!gid) return render();
-  unsub.push(db.watchGame(gid, (g, error) => {
+  const watchedGame = gid;
+  screen("", `<h1>נפתח משחק חדש</h1><p>מיד אפשר להצטרף.</p>`);
+  unsub.push(db.watchGame(watchedGame, (g, error) => {
+    if (gid !== watchedGame) return;
     connection(error);
     game = g; render();
   }));
-  unsub.push(db.watchPlayer(gid, uid, (p, e) => { if (e) { connection(e); return; } me = p; render(); }));
+  unsub.push(db.watchPlayer(watchedGame, uid, (p, e) => { if (gid !== watchedGame) return; if (e) { connection(e); return; } me = p; render(); }));
 });
 
 function render() {

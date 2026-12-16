@@ -51,6 +51,9 @@ textarea { resize: vertical; min-height: 44px; }
 .hint { color: var(--mist); font-size: .88rem; }
 .saved { color: var(--ok); font-weight: 700; }
 .signin { text-align: center; padding: 40px 0; }
+dialog { width: min(430px, 90vw); color: var(--chalk); background: var(--board); border: 2px solid var(--line); border-radius: 14px; padding: 24px; }
+dialog::backdrop { background: rgba(0,0,0,.7); }
+dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
 @media (max-width: 560px) { .status { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -119,16 +122,25 @@ textarea { resize: vertical; min-height: 44px; }
   </div>
 </div>
 
+<dialog id="resetDialog" aria-labelledby="resetTitle">
+  <h2 id="resetTitle">לפתוח משחק חדש?</h2>
+  <p>המשתתפים יצטרכו להצטרף מחדש.</p>
+  <div class="dialog-actions">
+    <button class="btn btn-ghost" id="cancelReset" type="button" autofocus>חזרה למשחק</button>
+    <button class="btn btn-honey" id="confirmReset" type="button">פתיחת משחק חדש</button>
+  </div>
+</dialog>
+
 <script type="module">
 let cfgSeen = false;
-import "./wake.js?v=20261216-speed2";
-import db, { MOCK, link } from "./db.js?v=20261216-speed2";
+import "./wake.js?v=20261216-reset3";
+import db, { MOCK, link } from "./db.js?v=20261216-reset3";
 import { revealTiming } from "./reveal-sequence.js?v=20261215-lights";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-speed2";
+import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-reset3";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261216-speed2"); $("playLink").href = link("play.html", "v=20261216-speed2");
+$("hostLink").href = link("host.html", "v=20261216-reset3"); $("playLink").href = link("play.html", "v=20261216-reset3");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 let readyIds = new Set();
@@ -155,10 +167,13 @@ function watch() {
     if (error) { $("actErr").textContent = "החיבור מתעכב. בדקו את חיבור האינטרנט."; return; }
     const next = c?.gameId || null;
     if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
+    $("resetDialog").close();
+    autoCancel(); autoCancel = () => {}; autoKey = null; clearInterval(tick);
     unsub.forEach(f => f()); unsub = []; gid = next; game = null; players = [];
+    const watchedGame = next;
     if (gid) {
-      unsub.push(db.watchGame(gid, (g, e) => { if (e) $("actErr").textContent = "החיבור מתעכב. מנסים לסנכרן מחדש..."; game = g; render(); }));
-      unsub.push(db.watchPlayers(gid, (p, e) => { if (e) return; players = p; queueSeats(); render(); }));
+      unsub.push(db.watchGame(watchedGame, (g, e) => { if (gid !== watchedGame) return; if (e) $("actErr").textContent = "החיבור מתעכב. מנסים לסנכרן מחדש..."; game = g; render(); }));
+      unsub.push(db.watchPlayers(watchedGame, (p, e) => { if (gid !== watchedGame || e) return; players = p; queueSeats(); render(); }));
     }
     render();
   });
@@ -206,6 +221,7 @@ function render() {
   $("reserveBtn").hidden = !(ph === "reveal" && !game.final && (game.resIdx ?? 0) < R.length) && !(ph === "lobby" && false);
   $("endBtn").hidden = !(ph === "reveal" && !game.final) && ph !== "question" && ph !== "reading";
   $("newBtn").hidden = !ph || ph === "end";
+  $("newBtn").disabled = busy;
   $("reserveBtn").disabled = busy; $("endBtn").disabled = busy;
   clearInterval(tick);
   const now = $("now"); now.innerHTML = "";
@@ -363,10 +379,14 @@ $("endBtn").onclick = () => {
   setTimeout(() => { delete $("endBtn").dataset.confirm; $("endBtn").textContent = "סיום עכשיו והכרזה"; }, 4000);
 };
 $("newBtn").onclick = () => {
-  if ($("newBtn").dataset.confirm) { delete $("newBtn").dataset.confirm; $("newBtn").textContent = "משחק חדש"; newGame(); return; }
-  $("newBtn").dataset.confirm = 1; $("newBtn").textContent = "המשחק הנוכחי יימחק מהמסך. ללחוץ שוב לאישור";
-  setTimeout(() => { delete $("newBtn").dataset.confirm; $("newBtn").textContent = "משחק חדש"; }, 4000);
+  if (busy) return;
+  // A completed game needs only one click. During play, use an explicit dialog
+  // instead of a short-lived second-click requirement that looked like a reset.
+  if (game?.final || game?.phase === "end") newGame();
+  else $("resetDialog").showModal();
 };
+$("cancelReset").onclick = () => $("resetDialog").close();
+$("confirmReset").onclick = () => { $("resetDialog").close(); newGame(); };
 if (MOCK) {
   $("bots").onclick = () => gid && game?.phase === "lobby" ? db.mock.addBots(gid, 100) : ($("actErr").textContent = "קודם פותחים משחק חדש.");
   $("botsReset").onclick = () => { db.mock.reset(); location.reload(); };
