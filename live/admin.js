@@ -1,64 +1,85 @@
 // Organizer-side actions shared by the control panel and the projector screen.
 import { settle, rankWinners } from "./game.js?v=20261118-auto15";
 
-export const GRACE_MS = 2500; // Presentation delay only; the server's answer deadline stays unchanged.
+// Presentation delay only; the server rejects any answer sent after the deadline, so a short wait is enough
+// for answers already in flight to land.
+export const GRACE_MS = 1000;
+// The clock starts when every active phone has the question, or after this wait at most,
+// so one phone that went to sleep can no longer hold up the whole hall.
+export const READY_WAIT_MS = 2500;
+// The control panel does the organizer work. The projector only steps in this much later,
+// as a backup, so two screens no longer compete for the same database writes.
+export const BACKUP_DELAY_MS = 2500;
+
 const seatJobs = new Map();
-export function assignMissingSeats(db, gid, players, onError = console.error) {
+export function assignMissingSeats(db, gid, players, onError = console.error, { delay = 0 } = {}) {
   if (!gid) return;
   const pending = players.filter(p => !Number.isInteger(p.seat));
   const existing = seatJobs.get(gid);
   if (existing) { existing.pending = pending; return; }
   if (!pending.length) return;
   const job = { pending }; seatJobs.set(gid, job);
-  // No timer here: background-tab timer throttling used to delay seat allocation.
-  Promise.resolve().then(async () => {
+  const run = async () => {
     try {
+      // The backup screen gives the primary one a head start, then re-checks who still has no seat.
+      if (delay) { await new Promise(r => setTimeout(r, delay)); job.pending = job.latest ? job.latest() : job.pending; }
       while (job.pending.length) {
-        const batch = job.pending.slice(0, 200); job.pending = job.pending.slice(200);
+        const batch = job.pending.slice(0, 400); job.pending = job.pending.slice(400);
         await db.assignSeats(gid, batch);
         const done = new Set(batch.map(p => p.id));
         job.pending = job.pending.filter(p => !done.has(p.id));
       }
     } catch (e) { onError(e); }
     finally { seatJobs.delete(gid); }
-  });
+  };
+  run();
+  return job;
 }
 
-/** The timer starts automatically only after every active phone has received this question. */
-export function autoPrepare(db, gid, game, onError) {
+/** Start the clock when every active phone has the question, or after READY_WAIT_MS, whichever comes first. */
+export function autoPrepare(db, gid, game, onError, { delay = 0 } = {}) {
   if (game?.phase !== "preparing") return () => {};
+  let cancelled = false, running = false, ready = 0, timer, waitTimer, unsubscribe = () => {};
   if (!(game.aliveBefore > 0)) {
-    let cancelled = false, timer;
     const count = async () => {
+      if (cancelled) return;
       try { await db.prepareRoster(gid, game.qn); }
       catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(count, 3000); }
     };
-    count(); return () => { cancelled = true; clearTimeout(timer); };
+    timer = setTimeout(count, delay);
+    return () => { cancelled = true; clearTimeout(timer); };
   }
-  let cancelled = false, running = false, ready = 0, timer;
   const start = async () => {
-    if (cancelled || running || ready < game.aliveBefore) return;
+    if (cancelled || running) return;
     running = true;
     try { await db.startPreparedQuestion(gid, game.qn); }
     catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(start, 3000); }
     finally { running = false; }
   };
-  const unsubscribe = db.watchReadyCount(gid, game.qn, count => {
+  waitTimer = setTimeout(start, READY_WAIT_MS + delay);
+  unsubscribe = db.watchReadyCount(gid, game.qn, count => {
     ready = count;
-    if (!cancelled && !running && ready >= game.aliveBefore) { clearTimeout(timer); Promise.resolve().then(start); }
+    if (!cancelled && ready >= game.aliveBefore) { clearTimeout(timer); timer = setTimeout(start, delay); }
   });
-  return () => { cancelled = true; clearTimeout(timer); unsubscribe(); };
+  return () => { cancelled = true; clearTimeout(timer); clearTimeout(waitTimer); unsubscribe(); };
 }
 
 /** Settle the open question: eliminate, record times, publish the result. Safe to call from several screens. */
-export async function revealNow(db, gid, qn) {
+// One reveal at a time per question on this page, even after the phase changes to "settling".
+const revealing = new Map();
+export function revealNow(db, gid, qn) {
+  const key = gid + ":" + qn;
+  if (!revealing.has(key)) revealing.set(key, revealOnce(db, gid, qn).finally(() => revealing.delete(key)));
+  return revealing.get(key);
+}
+async function revealOnce(db, gid, qn) {
   const game = await db.claimReveal(gid, qn);
   if (!game) return false;
-  const state = await db.loadState();
+  // Read the private state, the roster and the answers together, not one after another.
+  const [state, roster, answers] = await Promise.all([db.loadState(), db.getPlayers(gid), db.getAnswers(gid, game.qn)]);
   const cur = state?.current;
   if (!cur || cur.qn !== game.qn || (state.gameId && state.gameId !== gid)) throw new Error("לא נמצאה התשובה הנכונה לשאלה הזו.");
-  const before = (await db.getPlayers(gid)).filter(p => p.alive);
-  const answers = await db.getAnswers(gid, game.qn);
+  const before = roster.filter(p => p.alive);
   const r = settle({ alive: before, answers, correct: cur.answer, openedAt: game.openedAt, nOpts: game.opts.length });
   const updates = [
     ...r.out.map(p => ({ id: p.id, patch: { alive: false, outQ: game.qn } })),
@@ -75,9 +96,9 @@ export async function revealNow(db, gid, qn) {
 }
 
 /** Reveal when every active player has answered, or after the deadline and grace period. */
-export function autoReveal(db, gid, game, onError) {
+export function autoReveal(db, gid, game, onError, { delay = 0 } = {}) {
   if (!["question", "settling"].includes(game?.phase) || !game.openedAt) return () => {};
-  const due = game.phase === "settling" ? 3000 : game.openedAt + game.seconds * 1000 + GRACE_MS - (db.now || Date.now)();
+  const due = (game.phase === "settling" ? 3000 : game.openedAt + game.seconds * 1000 + GRACE_MS - (db.now || Date.now)()) + delay;
   let cancelled = false, running = false, allAnswered = false, timer, unsubscribe = () => {};
   const run = async () => {
     if (cancelled || running) return;
@@ -97,7 +118,7 @@ export function autoReveal(db, gid, game, onError) {
       allAnswered = true;
       clearTimeout(timer);
       // Schedule outside the snapshot callback, including synchronous rehearsal snapshots.
-      timer = setTimeout(run, 0);
+      timer = setTimeout(run, delay);
     });
   }
   return () => { cancelled = true; clearTimeout(timer); unsubscribe(); };

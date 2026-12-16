@@ -43,7 +43,7 @@ export class Hall {
     if (this.reduce) return wide;
     const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
     if (this.sweepAt != null) {
-      const p = Math.max(0, (now - this.sweepAt) / 3200), enter = ease(p / .25);
+      const p = Math.max(0, (now - this.sweepAt) / 2400), enter = ease(p / .25);
       const travel = ease(Math.min(1, p / .95));
       return { z: 1 + .8 * enter, x: W * (.5 + (-.12 + .24 * travel) * enter),
         y: H / 2 + ((this.focusY || H * .5) - H / 2) * enter };
@@ -106,7 +106,7 @@ export class Hall {
       c.strokeStyle = "rgba(190,182,153,.055)"; c.lineWidth = 1; c.stroke();
     }
     if (scan && !this.reduce) {
-      const p = Math.max(0, Math.min(1, (now - this.sweepAt) / 3200));
+      const p = Math.max(0, Math.min(1, (now - this.sweepAt) / 2400));
       const beamX = W * (.12 + .76 * p);
       const beam = c.createLinearGradient(beamX - W * .16, 0, beamX + W * .16, 0);
       beam.addColorStop(0, "rgba(246,199,68,0)"); beam.addColorStop(.5, "rgba(246,199,68,.14)"); beam.addColorStop(1, "rgba(246,199,68,0)");
@@ -133,7 +133,7 @@ export class Hall {
       } else if (s.st === "lit") {
         const scanning = this.sweepAt != null;
         // A soft travelling beam crosses every occupied seat. No full-screen strobe.
-        const travel = scanning && !this.reduce ? Math.min(1, Math.max(0, (now - this.sweepAt) / 3200)) : 0;
+        const travel = scanning && !this.reduce ? Math.min(1, Math.max(0, (now - this.sweepAt) / 2400)) : 0;
         const position = (s.x / Math.max(1, W)) * .72 + (s.r / (this.rows - 1)) * .28;
         const distance = Math.abs(position - travel);
         const glow = scanning ? (this.reduce ? .45 : Math.exp(-Math.pow(distance / .15, 2))) : 0;

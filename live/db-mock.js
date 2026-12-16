@@ -12,8 +12,15 @@ addEventListener("storage", e => { if (e.key === KEY) fire(); });
 const sub = f => { listeners.add(f); f(); return () => listeners.delete(f); };
 
 export const SERVER_TIME = "__server_time__";
-export const now = () => Date.now();
-const stamp = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === SERVER_TIME ? Date.now() : v]));
+import { createClock } from "./clock.js?v=20261216-fast4";
+// Same correction logic as the real site. The rehearsal store itself writes with this tab's clock.
+// The rehearsal "server" time is the real time, not this tab's own clock (which may be wrong).
+const serverNow = () => Math.round(performance.timeOrigin + performance.now());
+const clock = createClock();
+export const now = clock.now;
+export const alignClock = (t, latency) => clock.align(t, latency);
+export const clockAtLeast = t => clock.atLeast(t);
+const stamp = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === SERVER_TIME ? serverNow() : v]));
 let uid = sessionStorage.getItem("mockuid");
 if (!uid) { uid = "u" + Math.random().toString(36).slice(2, 10); sessionStorage.setItem("mockuid", uid); }
 const fail = msg => { const e = new Error(msg); e.code = "permission-denied"; throw e; };
@@ -33,7 +40,7 @@ export async function markReady(gid, qn, asUid = uid) {
   const s = read(), g = s.games[gid];
   if (!g || g.data.phase !== "preparing" || g.data.qn !== qn || !g.players[asUid]?.alive) fail("not preparing");
   g.ready ||= {};
-  g.ready[`${qn}_${asUid}`] ||= { uid: asUid, q: qn, at: Date.now() };
+  g.ready[`${qn}_${asUid}`] ||= { uid: asUid, q: qn, at: serverNow() };
   write(s);
 }
 export async function getAnswers(gid, qn) { const g = read().games[gid]; return g ? Object.values(g.answers).filter(a => a.q === qn) : []; }
@@ -43,22 +50,22 @@ export async function join(gid, name, asUid = uid) {
   if (!g || g.data.phase !== "lobby") fail("join closed");
   if (g.players[asUid]) fail("exists");
   if (!name || name.length > 24) fail("bad name");
-  g.players[asUid] = { name, joinedAt: Date.now(), alive: true };
+  g.players[asUid] = { name, joinedAt: serverNow(), alive: true };
   write(s);
 }
 export async function answer(gid, qn, choice, asUid = uid) {
   const s = read(), g = s.games[gid], d = g?.data;
   const id = `${qn}_${asUid}`;
   if (!d || d.phase !== "question" || d.qn !== qn) fail("not open");
-  if (!d.acceptingAnswers || Date.now() >= d.openedAt + d.seconds * 1000) fail("too late");
+  if (!d.acceptingAnswers || serverNow() >= d.openedAt + d.seconds * 1000) fail("too late");
   if (g.answers[id]) fail("already answered");
   if (!g.players[asUid]?.alive) fail("not alive");
-  g.answers[id] = { uid: asUid, q: qn, choice, at: Date.now() };
+  g.answers[id] = { uid: asUid, q: qn, choice, at: serverNow() };
   write(s);
 }
 
 export async function newGame(base, state) {
-  const s = read(), gid = "g" + Date.now().toString(36);
+  const s = read(), gid = "g" + serverNow().toString(36);
   s.games = { [gid]: { data: stamp({ ...base, createdAt: SERVER_TIME }), players: {}, answers: {} } };
   s.config.current = { gameId: gid };
   if (state) s.admin.state = { ...state, gameId: gid };
@@ -78,7 +85,7 @@ export async function startPreparedQuestion(gid, qn) {
   const start = () => {
     const s = read(), g = s.games[gid];
     if (!g || g.data.phase !== "preparing" || g.data.qn !== qn) return false;
-    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: Date.now() });
+    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: serverNow() });
     write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-start", start) : start();
@@ -100,7 +107,7 @@ export async function saveState(st) { const s = read(); s.admin.state = st; writ
 export const mock = {
   async addBots(gid, n) {
     const s = read(), g = s.games[gid];
-    for (let i = 0; i < n; i++) { const id = "bot" + Math.random().toString(36).slice(2, 9); g.players[id] = { name: "משתתף " + (Object.keys(g.players).length + 1), joinedAt: Date.now() + i, alive: true }; }
+    for (let i = 0; i < n; i++) { const id = "bot" + Math.random().toString(36).slice(2, 9); g.players[id] = { name: "משתתף " + (Object.keys(g.players).length + 1), joinedAt: serverNow() + i, alive: true }; }
     write(s);
   },
   async botsAnswer(gid, accuracy, correct) {
@@ -118,7 +125,7 @@ export const mock = {
     if (!g || g.data.phase !== "preparing" || g.data.qn !== qn) return;
     g.ready ||= {};
     Object.entries(g.players).filter(([id, p]) => id.startsWith("bot") && p.alive).forEach(([id]) => {
-      g.ready[`${qn}_${id}`] = { uid: id, q: qn, at: Date.now() };
+      g.ready[`${qn}_${id}`] = { uid: id, q: qn, at: serverNow() };
     });
     write(s);
   },
@@ -148,7 +155,7 @@ export async function finishReveal(gid, qn, players, result) {
     const s = read(), g = s.games[gid];
     if (!g || g.data.phase !== "settling" || g.data.qn !== qn) return false;
     players.forEach(({ id, patch }) => Object.assign(g.players[id], patch));
-    Object.assign(g.data, result, { acceptingAnswers: false, revealedAt: Date.now() });
+    Object.assign(g.data, result, { acceptingAnswers: false, revealedAt: serverNow() });
     write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-reveal", finish) : finish();

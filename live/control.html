@@ -134,13 +134,13 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
 <script type="module">
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
-import db, { MOCK, link } from "./db.js?v=20261216-reset3";
-import { revealTiming } from "./reveal-sequence.js?v=20261215-lights";
+import db, { MOCK, link } from "./db.js?v=20261216-fast4";
+import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-reset3";
+import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-fast4";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261216-reset3"); $("playLink").href = link("play.html", "v=20261216-reset3");
+$("hostLink").href = link("host.html", "v=20261216-fast4"); $("playLink").href = link("play.html", "v=20261216-fast4");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 let readyIds = new Set();
@@ -247,7 +247,7 @@ function render() {
     const step = () => {
       const missing = alive().filter(p => !readyIds.has(p.id));
       const names = missing.slice(0, 5).map(p => `${p.name}${p.seat ? ` (מושב ${p.seat})` : ""}`).join(", ");
-      status.textContent = `מוכנים ${answered} מתוך ${game.aliveBefore}. השעון יתחיל אוטומטית כשכולם מוכנים.${missing.length ? ` מחכים ל: ${names}${missing.length > 5 ? ` ועוד ${missing.length - 5}` : ""}.` : ""}`;
+      status.textContent = `מוכנים ${answered} מתוך ${game.aliveBefore}. השעון יתחיל כשכולם מוכנים, ולכל היותר אחרי 2.5 שניות.${missing.length ? ` מחכים ל: ${names}${missing.length > 5 ? ` ועוד ${missing.length - 5}` : ""}.` : ""}`;
     };
     step(); tick = setInterval(step, 250);
     const m = document.createElement("div"); m.className = "meta"; m.textContent = "מחכים לטלפונים. אם ההמתנה נמשכת, בקשו לפתוח את עמוד המשתתפים ולהשאיר אותו על המסך."; now.appendChild(m);

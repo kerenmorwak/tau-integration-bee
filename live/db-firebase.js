@@ -9,30 +9,33 @@ import {
   query, where, writeBatch, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js?v=20261112-sound4";
-import { createClock } from "./clock.js?v=20261216-speed2";
+import { createClock, parseServerTime } from "./clock.js?v=20261216-fast4";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const clock = createClock();
 export const now = clock.now;
+export const alignClock = (serverTime, latency) => clock.align(serverTime, latency);
+export const clockAtLeast = serverTime => clock.atLeast(serverTime);
 let clockRequest = null, lastClockAttempt = -Infinity;
 export function syncClock() {
   if (clockRequest) return clockRequest;
-  if (performance.now() - lastClockAttempt < 60000) return Promise.resolve();
+  if (clock.calibrated && performance.now() - lastClockAttempt < 60000) return Promise.resolve();
+  if (!clock.calibrated && performance.now() - lastClockAttempt < 5000) return Promise.resolve();
   lastClockAttempt = performance.now();
   clockRequest = (async () => {
     const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 5000);
     try {
       const root = `projects/${firebaseConfig.projectId}/databases/(default)/documents`;
-      const sent = performance.now();
+      const sent = Date.now();
       const response = await fetch(`https://firestore.googleapis.com/v1/${root}:batchGet?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ documents: [`${root}/config/current`], mask: { fieldPaths: ["gameId"] } })
       });
       if (!response.ok) return;
       const rows = await response.json();
-      clock.calibrate(Date.parse(rows[0]?.readTime), sent, performance.now());
+      clock.calibrate(parseServerTime(rows[0]?.readTime), sent, Date.now());
     } catch {} // Server rules remain authoritative if clock calibration is temporarily unavailable.
     finally { clearTimeout(timeout); }
   })().finally(() => { clockRequest = null; });
@@ -171,7 +174,8 @@ export async function getMyAnswer(gid, qn) {
 export async function newGame(base, state) {
   const gid = "g" + crypto.randomUUID();
   const batch = writeBatch(db);
-  batch.set(doc(db, "games", gid), withServerTime({ ...base, createdAt: SERVER_TIME }));
+  batch.set(doc(db, "games", gid), withServerTime({ ...base, createdAt: SERVER_TIME, seatAllocationVersion: 2 }));
+  batch.set(doc(db, "admin", "seats-" + gid), { seats: {} });
   batch.set(doc(db, "config", "current"), { gameId: gid });
   if (state) batch.set(doc(db, "admin", "state"), { ...state, gameId: gid });
   await batch.commit();
@@ -234,19 +238,34 @@ export async function getPlayers(gid) {
   const s = await getDocs(collection(db, "games", gid, "players"));
   return s.docs.map(d => ({ id: d.id, ...fix(d.data()) }));
 }
-/** Organizer-only assignment. Concurrent projectors share one transactional seat counter. */
+/** Allocate and publish seats atomically. The private index avoids one read per player,
+ * while preserving each seat when two organizer screens act on the same stale roster. */
 export async function assignSeats(gid, roster) {
   const candidates = (roster || await getPlayers(gid)).filter(p => !Number.isInteger(p.seat))
-    .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id)).slice(0, 200);
+    .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id)).slice(0, 400);
   if (!candidates.length) return;
   const gameRef = doc(db, "games", gid);
+  const allocationRef = doc(db, "admin", "seats-" + gid);
   return runTransaction(db, async tx => {
-    const refs = candidates.map(p => doc(db, "games", gid, "players", p.id));
-    const [game, ...snapshots] = await Promise.all([tx.get(gameRef), ...refs.map(ref => tx.get(ref))]);
+    const [game, allocation] = await Promise.all([tx.get(gameRef), tx.get(allocationRef)]);
     if (!game.exists()) return;
-    let seat = game.data().seatCount || 0;
-    snapshots.forEach((s, i) => { if (s.exists() && !Number.isInteger(s.data().seat)) tx.update(refs[i], { seat: ++seat }); });
-    if (seat !== (game.data().seatCount || 0)) tx.update(gameRef, { seatCount: seat });
+    let used = game.data().seatCount || 0;
+    const refs = candidates.map(p => doc(db, "games", gid, "players", p.id));
+    if (game.data().seatAllocationVersion !== 2) {
+      // Existing games may still have older screens connected. Preserve their assigned seats.
+      const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+      snapshots.forEach((s, i) => { if (s.exists() && !Number.isInteger(s.data().seat)) tx.update(refs[i], { seat: ++used }); });
+    } else {
+      if (!allocation.exists()) throw new Error("Missing private seat allocation index");
+      const seats = { ...allocation.data().seats };
+      candidates.forEach((p, i) => {
+        if (Number.isInteger(seats[p.id])) return;
+        seats[p.id] = ++used;
+        tx.update(refs[i], { seat: used });
+      });
+      if (used !== (game.data().seatCount || 0)) tx.set(allocationRef, { seats });
+    }
+    if (used !== (game.data().seatCount || 0)) tx.update(gameRef, { seatCount: used });
   });
 }
 /** Close submissions before reading results; a second screen can resume interrupted settlement. */

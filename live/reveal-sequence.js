@@ -1,6 +1,6 @@
 // Shared presentation timing. Scoring and the server's answer deadline are unchanged.
-export const SWEEP_MS = 3200;
-export const DARKEN_MS = 1100;
+export const SWEEP_MS = 2400;
+export const DARKEN_MS = 800;
 
 export function revealTiming(game) {
   if (!Number.isFinite(game?.revealedAt)) return null;

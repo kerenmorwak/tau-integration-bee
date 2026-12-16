@@ -184,12 +184,12 @@ body { padding: 16px; overflow: hidden; }
 <script type="module">
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
-import db, { MOCK, link } from "./db.js?v=20261216-reset3";
-import { Hall } from "./hall.js?v=20261216-camera";
+import db, { MOCK, link } from "./db.js?v=20261216-fast4";
+import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-reset3";
-import { Sound } from "./sound.js?v=20261216-victory";
-import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261215-lights";
+import { autoReveal, autoPrepare, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261216-fast4";
+import { Sound } from "./sound.js?v=20261216-fast4";
+import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 const sound = new Sound();
 function cue() {
   const ph = game?.phase;
@@ -252,7 +252,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261216-reset3"), location.href).href;
+  const url = new URL(link("play.html", "v=20261216-fast4"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -266,7 +266,7 @@ function start() {
     if (!gid) return;
     const watchedGame = gid;
     unsub.push(db.watchGame(watchedGame, g => { if (gid !== watchedGame) return; game = g; render(); }));
-    unsub.push(db.watchPlayers(watchedGame, (p, error) => { if (gid !== watchedGame || error) return; players = p; assignMissingSeats(db, watchedGame, players); paintPlayers(); render(); }));
+    unsub.push(db.watchPlayers(watchedGame, (p, error) => { if (gid !== watchedGame || error) return; players = p; const job = assignMissingSeats(db, watchedGame, players, console.error, { delay: BACKUP_DELAY_MS }); if (job) job.latest = () => players.filter(x => !Number.isInteger(x.seat)); paintPlayers(); render(); }));
   });
 }
 
@@ -337,7 +337,7 @@ function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; ret
 function render() {
   watchAnswers();
   const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
-  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game) : () => {}; }
+  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game, console.error, { delay: BACKUP_DELAY_MS }) : () => {}; }
   const phase = game?.phase || "none";
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;

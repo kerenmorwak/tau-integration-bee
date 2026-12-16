@@ -67,12 +67,12 @@ export class Sound {
     }
     this.rollFrom(end);
   }
-  rollFrom(at, build = 3.2) {
+  rollFrom(at, build = 2.4) {
     this.rollStart = at;
     const roll = this.sample('tension', at, .08, { loop: true, rate: .85 });
     roll.gain.gain.linearRampToValueAtTime(.48, at + Math.max(.1, build));
   }
-  roll(build = 3.2) {
+  roll(build = 2.4) {
     if (!this.on || (this.rollStart != null && this.now >= this.rollStart)) return;
     this.stop(); this.rollFrom(this.now, build);
   }
