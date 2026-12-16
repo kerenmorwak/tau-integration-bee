@@ -2,10 +2,32 @@
 import { settle, rankWinners } from "./game.js?v=20261118-auto15";
 
 export const GRACE_MS = 2500; // Presentation delay only; the server's answer deadline stays unchanged.
+const seatJobs = new Map();
+export function assignMissingSeats(db, gid, players, onError = console.error) {
+  if (!gid || seatJobs.has(gid) || !players.some(p => !Number.isInteger(p.seat))) return;
+  seatJobs.set(gid, setTimeout(async () => {
+    let succeeded = false;
+    try { await db.assignSeats(gid); succeeded = true; }
+    catch (e) { onError(e); }
+    finally {
+      seatJobs.delete(gid);
+      // Recheck after joins that arrived while a previous assignment was in flight.
+      if (succeeded) try { assignMissingSeats(db, gid, await db.getPlayers(gid), onError); } catch (e) { onError(e); }
+    }
+  }, 300));
+}
 
 /** The timer starts automatically only after every active phone has received this question. */
 export function autoPrepare(db, gid, game, onError) {
-  if (game?.phase !== "preparing" || !(game.aliveBefore > 0)) return () => {};
+  if (game?.phase !== "preparing") return () => {};
+  if (!(game.aliveBefore > 0)) {
+    let cancelled = false, timer;
+    const count = async () => {
+      try { await db.prepareRoster(gid, game.qn); }
+      catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(count, 3000); }
+    };
+    count(); return () => { cancelled = true; clearTimeout(timer); };
+  }
   let cancelled = false, running = false, ready = 0, timer;
   const start = async () => {
     if (cancelled || running || ready < game.aliveBefore) return;
@@ -27,7 +49,7 @@ export async function revealNow(db, gid, qn) {
   if (!game) return false;
   const state = await db.loadState();
   const cur = state?.current;
-  if (!cur || cur.qn !== game.qn) throw new Error("לא נמצאה התשובה הנכונה לשאלה הזו.");
+  if (!cur || cur.qn !== game.qn || (state.gameId && state.gameId !== gid)) throw new Error("לא נמצאה התשובה הנכונה לשאלה הזו.");
   const before = (await db.getPlayers(gid)).filter(p => p.alive);
   const answers = await db.getAnswers(gid, game.qn);
   const r = settle({ alive: before, answers, correct: cur.answer, openedAt: game.openedAt, nOpts: game.opts.length });
@@ -48,7 +70,7 @@ export async function revealNow(db, gid, qn) {
 /** Reveal when every active player has answered, or after the deadline and grace period. */
 export function autoReveal(db, gid, game, onError) {
   if (!["question", "settling"].includes(game?.phase) || !game.openedAt) return () => {};
-  const due = game.phase === "settling" ? 3000 : game.openedAt + game.seconds * 1000 + GRACE_MS - Date.now();
+  const due = game.phase === "settling" ? 3000 : game.openedAt + game.seconds * 1000 + GRACE_MS - (db.now || Date.now)();
   let cancelled = false, running = false, allAnswered = false, timer, unsubscribe = () => {};
   const run = async () => {
     if (cancelled || running) return;

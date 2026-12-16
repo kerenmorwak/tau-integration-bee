@@ -52,7 +52,7 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK } from "./db.js?v=20261215-lights";
+import db, { MOCK } from "./db.js?v=20261216-reliability";
 import { presentationStage } from "./reveal-sequence.js?v=20261215-lights";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 const $ = id => document.getElementById(id);
@@ -66,7 +66,15 @@ let wake = null;
 const keepAwake = async () => { try { wake = await navigator.wakeLock?.request("screen"); } catch {} };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 
-let uid, gid = null, game = null, me = null, unsub = [], tick = null, myChoice = {}, lastKey = "", sending = false;
+let uid, gid = null, game = null, me = null, unsub = [], tick = null, myChoice = {}, lastKey = "";
+const pendingAnswers = new Set();
+const bounded = (promise, ms = 2000) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(null), ms))]);
+function connection(error = null) {
+  $("connection").hidden = !error && navigator.onLine !== false;
+  $("connection").textContent = navigator.onLine === false ? "אין כרגע חיבור לאינטרנט. השאירו את הדף פתוח ונסו להתחבר מחדש." : error ? "החיבור מתעכב. מנסים לסנכרן את המשחק מחדש..." : "";
+}
+window.addEventListener("offline", () => connection());
+window.addEventListener("online", () => connection());
 let presentationTimer = null;
 // Store only server-confirmed choices. The server still enforces one answer.
 const choiceKey = () => `tau-bee-choices-${gid}-${uid}`;
@@ -97,34 +105,38 @@ async function restoreAnswer(qn) {
   if (answerChecks.has(key) || myChoice[qn] != null) return;
   answerChecks.add(key); restoring.add(key);
   try {
-    const prior = await db.getMyAnswer(gameId, qn);
+    const lookup = db.getMyAnswer(gameId, qn).then(prior => {
+      if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); lastKey = ""; render(); }
+      return prior;
+    });
+    const prior = await bounded(lookup);
     if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); }
   } catch {} // A missing document is not readable under the ownership rules. A later submission is still checked by the server.
   finally { restoring.delete(key); if (gid === gameId) { lastKey = ""; render(); } }
 }
-try { uid = await db.init(); } catch (e) { screen("", `<h1>לא הצלחנו להתחבר</h1><p class="sub">בדקו שיש חיבור לאינטרנט ורעננו את הדף.</p>`); throw e; }
+try { uid = await db.init(); } catch (e) { screen("", `<h1>לא הצלחנו להתחבר</h1><p class="sub">${e.code === "auth/too-many-requests" ? "יש כרגע עומס על ההצטרפות מהרשת הזו. נסו לעבור לגלישה סלולרית ורעננו את הדף." : "בדקו שיש חיבור לאינטרנט ורעננו את הדף."}</p>`); throw e; }
 keepAwake();
 
-db.watchConfig(c => {
+db.watchConfig((c, error) => {
+  if (error) { connection(error); return; }
   const next = c?.gameId || null;
   if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
   unsub.forEach(f => f()); unsub = []; gid = next; game = null; me = null; myChoice = loadChoices(); lastKey = ""; answerChecks = new Set(); restoring = new Set();
   if (!gid) return render();
   unsub.push(db.watchGame(gid, (g, error) => {
-    $("connection").hidden = !error;
-    $("connection").textContent = error ? "החיבור מתעכב. מנסים לסנכרן את המשחק מחדש..." : "";
+    connection(error);
     game = g; render();
   }));
-  unsub.push(db.watchPlayer(gid, uid, p => { me = p; render(); }));
+  unsub.push(db.watchPlayer(gid, uid, (p, e) => { if (e) { connection(e); return; } me = p; render(); }));
 });
 
 function render() {
   clearInterval(tick); clearTimeout(presentationTimer);
-  $("me").textContent = me ? me.name : "";
+  $("me").textContent = me ? `${me.name}${me.seat ? ` · מושב ${me.seat}` : ""}` : "";
   if (!gid || !game) return screen("", `<h1>עוד אין משחק פתוח</h1><p class="sub">ההצטרפות תיפתח בקרוב. השאירו את הדף פתוח.</p>`);
-  const presentation = presentationStage(game);
-  if (presentation.nextAt) presentationTimer = setTimeout(() => { lastKey = ""; render(); }, Math.max(0, presentation.nextAt - Date.now()) + 10);
-  const key = [game.phase, game.qn, me?.alive, !!me, presentation.stage].join("|");
+  const presentation = presentationStage(game, db.now());
+  if (presentation.nextAt) presentationTimer = setTimeout(() => { lastKey = ""; render(); }, Math.max(0, presentation.nextAt - db.now()) + 10);
+  const key = [game.phase, game.qn, me?.alive, me?.seat, !!me, presentation.stage].join("|");
   if (key === lastKey && game.phase !== "question") return;
   lastKey = key;
 
@@ -146,7 +158,7 @@ function render() {
     return;
   }
 
-  if (game.phase === "lobby") return screen("lit", `<h1>יש לך כיסא באולם!</h1><p>מחכים לשאלה הראשונה.</p><p class="sub">כשתופיע שאלה, עונים כאן בטלפון.</p>`);
+  if (game.phase === "lobby") return screen("lit", `<h1>יש לך כיסא באולם!</h1>${me.seat ? `<div class="place">${me.seat}</div><p>זה מספר המושב שלך במסך הגדול</p>` : `<p>מקצים לך מספר מושב...</p>`}<p>מחכים לשאלה הראשונה.</p><p class="sub">כשתופיע שאלה, עונים כאן בטלפון.</p>`);
 
   if (game.phase === "preparing") {
     if (!me.alive) return spectator();
@@ -158,7 +170,7 @@ function render() {
   const activeThisRound = me.alive || me.outQ === game.qn;
   if (presentation.stage === "scan") {
     if (!activeThisRound) return spectator();
-    document.body.style.setProperty("--pulse-offset", `${-((Date.now() - (presentation.startAt || Date.now())) % 1150)}ms`);
+    document.body.style.setProperty("--pulse-offset", `${-((db.now() - (presentation.startAt || db.now())) % 1150)}ms`);
     return screen("pulse", `<h1>מי ממשיכים לשלב הבא?</h1><p>הרימו את הטלפונים!</p><p class="sub">מיד התוצאות</p>`);
   }
   if (presentation.stage === "cut") {
@@ -171,6 +183,7 @@ function render() {
     if (!activeThisRound) return spectator();
     if (!reading) restoreAnswer(qn);
     const checking = restoring.has(`${gid}:${qn}`);
+    const roundKey = `${gid}:${qn}`, sending = pendingAnswers.has(roundKey);
     const picked = myChoice[qn];
     screen("", `<div class="qtop"><span class="pct">${game.isReserve ? "שאלת חיזוק" : game.pct + "%"}</span><span class="clock" id="clock"></span></div>
       <div class="q" id="q"></div>
@@ -182,18 +195,20 @@ function render() {
       b.innerHTML = `<span class="k">${LETTERS[i]}</span><span></span>`; b.lastChild.textContent = o;
       if (picked != null || checking || sending || reading || settling || !game.acceptingAnswers) { b.disabled = true; if (picked === i) b.classList.add("picked"); }
       b.onclick = async () => {
-        if (myChoice[qn] != null || checking || sending || game?.phase !== "question" || !game.acceptingAnswers || Date.now() >= game.openedAt + game.seconds * 1000) return;
-        sending = true;
+        if (myChoice[qn] != null || checking || pendingAnswers.has(roundKey) || game?.phase !== "question" || game.qn !== qn || !game.acceptingAnswers || db.now() >= game.openedAt + game.seconds * 1000) return;
+        const gameId = gid;
+        pendingAnswers.add(roundKey);
         main.querySelectorAll(".opts button").forEach((x, j) => { x.disabled = true; x.classList.toggle("picked", j === i); });
         $("state").textContent = "שולחים את התשובה...";
         let failed = false;
-        try { await db.answer(gid, qn, i); myChoice[qn] = i; saveChoices(); }
+        try { await db.answer(gameId, qn, i); if (gid === gameId) { myChoice[qn] = i; saveChoices(); } }
         catch (e) {
           // A refresh may have forgotten a previous successful submission.
-          const prior = await db.getMyAnswer(gid, qn).catch(() => null);
-          if (prior) { myChoice[qn] = prior.choice; saveChoices(); } else failed = true;
+          const prior = await bounded(db.getMyAnswer(gameId, qn).catch(() => null));
+          if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); } else failed = true;
         }
-        sending = false;
+        pendingAnswers.delete(roundKey);
+        if (gid !== gameId || game?.qn !== qn) return;
         render();
         if (failed && game?.phase === "question" && game.qn === qn && $("state")) $("state").textContent = "התשובה לא נקלטה. אם נותר זמן, אפשר לנסות שוב.";
       };
@@ -227,14 +242,14 @@ function spectator(extra = "") {
 function countdown() {
   const c = $("clock"); if (!c || !game.openedAt) return;
   const step = () => {
-    const left = Math.max(0, Math.ceil(game.seconds - (Date.now() - game.openedAt) / 1000));
+    const left = Math.max(0, Math.ceil(game.seconds - (db.now() - game.openedAt) / 1000));
     c.textContent = left; c.classList.toggle("low", left <= 3);
     if (left <= 0 || !game.acceptingAnswers) {
       clearInterval(tick);
       lastKey = ""; render();
     }
   };
-  step(); if (game?.phase === "question" && Date.now() < game.openedAt + game.seconds * 1000) tick = setInterval(step, 250);
+  step(); if (game?.phase === "question" && db.now() < game.openedAt + game.seconds * 1000) tick = setInterval(step, 250);
 }
 </script>
 </body>

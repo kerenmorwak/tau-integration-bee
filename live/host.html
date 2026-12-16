@@ -68,6 +68,7 @@ body { padding: 16px; overflow: hidden; }
 .sound button { background: transparent; border: 0; color: var(--chalk); font-weight: 700; cursor: pointer; padding: 4px 6px; }
 .sound button[aria-pressed="true"] { color: var(--honey); }
 .sound input { width: 90px; accent-color: var(--honey); }
+.sound .credits { color: var(--mist); font-size: .65rem; text-decoration: none; }
 .suspense { position: absolute; top: 20px; inset-inline: 16px; text-align: center; font-family: var(--f-display); font-size: clamp(1rem, 2.5vw, 2rem); color: var(--honey-soft); text-shadow: 0 2px 12px #000; pointer-events: none; }
 .signin { grid-column: 1 / -1; display: grid; place-items: center; min-height: 60vh; text-align: center; gap: 12px; }
 .signin h1 { font-family: var(--f-display); font-weight: 400; color: var(--honey); margin: 0; }
@@ -177,15 +178,17 @@ body { padding: 16px; overflow: hidden; }
   <button type="button" id="soundBtn" aria-pressed="false">הפעלת סאונד</button>
   <input type="range" id="vol" min="0" max="1" step="0.05" value="0.35" aria-label="עוצמה">
   <button type="button" id="fullBtn">מסך מלא</button>
+  <a class="credits" href="audio/credits.html" target="_blank" rel="noopener">קרדיט סאונד</a>
 </div>
 <script src="vendor/qrcode.js"></script>
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK, link } from "./db.js?v=20261215-lights";
-import { Hall } from "./hall.js?v=20261215-reveal";
+import "./wake.js?v=20261216-reliability";
+import db, { MOCK, link } from "./db.js?v=20261216-reliability";
+import { Hall } from "./hall.js?v=20261216-camera";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal, autoPrepare } from "./admin.js?v=20261215-sync";
-import { Sound } from "./sound.js?v=20261215-studio";
+import { autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-reliability";
+import { Sound } from "./sound.js?v=20261216-victory";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261215-lights";
 const sound = new Sound();
 function cue() {
@@ -194,7 +197,7 @@ function cue() {
   if (!ph) { sound.stop(); return; }
   if (ph === "lobby") sound.lobby();
   else if (ph === "reading" || ph === "preparing") sound.reading();
-  else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (Date.now() - game.openedAt) / 1000));
+  else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (db.now() - game.openedAt) / 1000));
   else if (ph === "settling" || sequence.stage === "scan") sound.roll(SWEEP_MS / 1000);
   else if (ph === "reveal" && sequence.stage !== "idle") sound.reveal(game.eliminated ?? 0);
   else if (ph === "end") sound.fanfare();
@@ -249,17 +252,18 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261215-lights"), location.href).href;
+  const url = new URL(link("play.html", "v=20261216-reliability"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
-  db.watchConfig(c => {
+  db.watchConfig((c, error) => {
+    if (error) return;
     const next = c?.gameId || null;
     if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
-    unsub.forEach(f => f()); unsub = []; sequence.reset(); hall.sweep(); $("suspense").hidden = true; gid = next; game = null; players = []; lastPhaseKey = "";
+    unsub.forEach(f => f()); unsub = []; sequence.reset(); hall.resetPresentation(); $("suspense").hidden = true; gid = next; game = null; players = []; lastPhaseKey = "";
     if (!gid) { render(); return; }
     unsub.push(db.watchGame(gid, g => { game = g; render(); }));
-    unsub.push(db.watchPlayers(gid, p => { players = p; paintPlayers(); render(); }));
+    unsub.push(db.watchPlayers(gid, (p, error) => { if (error) return; players = p; assignMissingSeats(db, gid, players); paintPlayers(); render(); }));
   });
 }
 
@@ -318,7 +322,7 @@ function runTimer() {
   clearInterval(tick); $("timer").textContent = ""; $("timer").classList.remove("low");
   if (game?.phase !== "question" || !game.openedAt) return;
   const step = () => {
-    const left = Math.max(0, Math.ceil(game.seconds - (Date.now() - game.openedAt) / 1000));
+    const left = Math.max(0, Math.ceil(game.seconds - (db.now() - game.openedAt) / 1000));
     $("timer").textContent = left; $("timer").classList.toggle("low", left <= 3);
     if (left <= 0) { clearInterval(tick); sequence.start(roundKey()); }
   };
@@ -329,18 +333,18 @@ function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; ret
 
 function render() {
   watchAnswers();
-  const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase : null;
+  const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
   if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game) : () => {}; }
   const phase = game?.phase || "none";
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;
   if (sequence.key && (sequence.key !== roundKey() || ["none", "lobby", "preparing", "reading", "end"].includes(phase))) {
-    sequence.reset(); hall?.sweep(); $("suspense").hidden = true;
+    sequence.reset(); hall?.resetPresentation(); $("suspense").hidden = true;
   }
   if (phase === "settling") sequence.start(roundKey());
   if (phase === "reveal") {
     const timing = revealTiming(game);
-    sequence.reveal(roundKey(), timing ? performance.now() + timing.startAt - Date.now() : undefined);
+    sequence.reveal(roundKey(), timing ? performance.now() + timing.startAt - db.now() : undefined);
   }
   paintPlayers(); renderCount(); renderLadder();
   if (changed && phase !== "reveal" && phase !== "settling") cue();

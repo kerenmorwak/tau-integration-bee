@@ -1,6 +1,6 @@
 // Restrained, sample-based cues for the projector. Phones remain silent.
-// Source recordings and CC0 license links: audio/CREDITS.md.
-const ASSETS = ['clock', 'tension', 'reveal', 'resolve'];
+// Source recordings and license links: audio/credits.html.
+const ASSETS = ['clock', 'tension', 'reveal', 'victory'];
 export class Sound {
   constructor() {
     this.on = false; this.ac = null; this.cur = []; this.vol = .35;
@@ -83,7 +83,6 @@ export class Sound {
   fanfare() {
     if (!this.on) return;
     this.stop(); const t = this.now;
-    this.sample('reveal', t, .32);
-    this.sample('resolve', t + .16, .92);
+    this.sample('victory', t, 1.05);
   }
 }

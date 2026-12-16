@@ -12,6 +12,7 @@ addEventListener("storage", e => { if (e.key === KEY) fire(); });
 const sub = f => { listeners.add(f); f(); return () => listeners.delete(f); };
 
 export const SERVER_TIME = "__server_time__";
+export const now = () => Date.now();
 const stamp = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === SERVER_TIME ? Date.now() : v]));
 let uid = sessionStorage.getItem("mockuid");
 if (!uid) { uid = "u" + Math.random().toString(36).slice(2, 10); sessionStorage.setItem("mockuid", uid); }
@@ -27,7 +28,7 @@ export const watchGame = (gid, cb) => sub(() => { const g = read().games[gid]; c
 export const watchPlayers = (gid, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.entries(g.players).map(([id, p]) => ({ id, ...p })) : []); });
 export const watchPlayer = (gid, id, cb) => sub(() => { const p = read().games[gid]?.players[id]; cb(p ? { id, ...p } : null); });
 export const watchAnswerCount = (gid, qn, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.values(g.answers).filter(a => a.q === qn).length : 0); });
-export const watchReadyCount = (gid, qn, cb) => sub(() => { const g = read().games[gid]; cb(g ? Object.values(g.ready || {}).filter(a => a.q === qn).length : 0); });
+export const watchReadyCount = (gid, qn, cb) => sub(() => { const g = read().games[gid]; const list = g ? Object.values(g.ready || {}).filter(a => a.q === qn) : []; cb(list.length, list.map(a => a.uid)); });
 export async function markReady(gid, qn, asUid = uid) {
   const s = read(), g = s.games[gid];
   if (!g || g.data.phase !== "preparing" || g.data.qn !== qn || !g.players[asUid]?.alive) fail("not preparing");
@@ -56,13 +57,23 @@ export async function answer(gid, qn, choice, asUid = uid) {
   write(s);
 }
 
-export async function newGame(base) {
+export async function newGame(base, state) {
   const s = read(), gid = "g" + Date.now().toString(36);
   s.games = { [gid]: { data: stamp({ ...base, createdAt: SERVER_TIME }), players: {}, answers: {} } };
   s.config.current = { gameId: gid };
+  if (state) s.admin.state = { ...state, gameId: gid };
   write(s); return gid;
 }
 export async function patchGame(gid, patch) { const s = read(); Object.assign(s.games[gid].data, stamp(patch)); write(s); }
+export async function openPreparedQuestion(gid, expectedQn, current, patch) {
+  const open = () => {
+    const s = read(), game = s.games[gid]?.data;
+    if (s.config.current?.gameId !== gid || !s.admin.state || !game || game.qn !== expectedQn || !["lobby", "reveal"].includes(game.phase)) return false;
+    Object.assign(s.admin.state, { current, gameId: gid });
+    Object.assign(game, stamp(patch)); write(s); return true;
+  };
+  return navigator.locks ? navigator.locks.request(KEY + "-open", open) : open();
+}
 export async function startPreparedQuestion(gid, qn) {
   const start = () => {
     const s = read(), g = s.games[gid];
@@ -72,11 +83,17 @@ export async function startPreparedQuestion(gid, qn) {
   };
   return navigator.locks ? navigator.locks.request(KEY + "-start", start) : start();
 }
+export async function prepareRoster(gid, qn) {
+  const s = read(), g = s.games[gid];
+  if (!g || g.data.phase !== "preparing" || g.data.qn !== qn || g.data.aliveBefore > 0) return;
+  g.data.aliveBefore = Object.values(g.players).filter(p => p.alive).length; write(s);
+}
 export async function updatePlayers(gid, list) { const s = read(); list.forEach(({ id, patch }) => Object.assign(s.games[gid].players[id], patch)); write(s); }
 export async function loadQuestions() { return read().admin.questions || null; }
 export async function getMyAnswer(gid, qn) { return read().games[gid]?.answers[`${qn}_${uid}`] || null; }
 export async function saveQuestions(list) { const s = read(); s.admin.questions = list; write(s); }
 export async function loadState() { return read().admin.state || null; }
+export const watchState = cb => sub(() => cb(read().admin.state || null));
 export async function saveState(st) { const s = read(); s.admin.state = st; write(s); }
 
 // rehearsal helpers: fake players that join and answer (used by the control panel in ?mock mode)
@@ -109,6 +126,17 @@ export const mock = {
 };
 
 export async function getPlayers(gid) { const g = read().games[gid]; return g ? Object.entries(g.players).map(([id, p]) => ({ id, ...p })) : []; }
+export async function assignSeats(gid) {
+  const assign = () => {
+    const s = read(), g = s.games[gid]; if (!g) return;
+    let seat = g.data.seatCount || 0;
+    Object.entries(g.players).filter(([, p]) => !Number.isInteger(p.seat))
+      .sort(([a, p], [b, q]) => p.joinedAt - q.joinedAt || a.localeCompare(b))
+      .forEach(([, p]) => { p.seat = ++seat; });
+    if (seat !== (g.data.seatCount || 0)) { g.data.seatCount = seat; write(s); }
+  };
+  return navigator.locks ? navigator.locks.request(KEY + "-seats", assign) : assign();
+}
 export async function claimReveal(gid, qn) {
   const s = read(), d = s.games[gid]?.data;
   if (!d || !["question", "settling"].includes(d.phase) || d.qn !== qn) return null;
