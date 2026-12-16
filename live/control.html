@@ -121,14 +121,14 @@ textarea { resize: vertical; min-height: 44px; }
 
 <script type="module">
 let cfgSeen = false;
-import "./wake.js?v=20261216-reliability";
-import db, { MOCK, link } from "./db.js?v=20261216-reliability";
+import "./wake.js?v=20261216-speed2";
+import db, { MOCK, link } from "./db.js?v=20261216-speed2";
 import { revealTiming } from "./reveal-sequence.js?v=20261215-lights";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-reliability";
+import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-speed2";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261216-reliability"); $("playLink").href = link("play.html", "v=20261216-reliability");
+$("hostLink").href = link("host.html", "v=20261216-speed2"); $("playLink").href = link("play.html", "v=20261216-speed2");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 let readyIds = new Set();
@@ -141,8 +141,9 @@ db.onAdmin(async (u, error) => {
   $("signinErr").textContent = error ? "אין לחשבון הזה הרשאת ניהול. התחברו עם חשבון המארגנת." : "";
   if (!u) return;
   try {
-    questions = (await db.loadQuestions()) || (MOCK ? structuredClone(SAMPLE_QUESTIONS) : []);
-    state = await db.loadState();
+    const loaded = await Promise.all([db.loadQuestions(), db.loadState()]);
+    questions = loaded[0] || (MOCK ? structuredClone(SAMPLE_QUESTIONS) : []);
+    state = loaded[1];
   } catch (e) { $("actErr").textContent = "אין הרשאה לקרוא את השאלות. ודאו שהאימייל שלכם רשום בכללי האבטחה (ראו README)."; return; }
   renderQuestions(); watch();
   db.watchState((s, e) => { if (!e) { state = s; render(); } });
@@ -302,12 +303,12 @@ const newGame = () => act(async () => {
 function openQ(useReserve) {
   return act(async () => {
     const gameId = gid, previous = { ...game };
-    state = await db.loadState();
+    if (!state) state = await db.loadState();
     if (state?.gameId && state.gameId !== gameId) throw new Error("נפתח משחק חדש. המתינו לסנכרון המסך.");
     const M = mains(), R = reserves();
     const q = useReserve ? R[previous.resIdx ?? 0] : M[previous.mainIdx ?? 0];
     if (!q) throw new Error("אין עוד שאלות.");
-    const activePlayers = (await db.getPlayers(gameId)).filter(p => p.alive);
+    const activePlayers = alive();
     if (!activePlayers.length) throw new Error("יש להמתין להצטרפות המשתתפים לפני פתיחת שאלה.");
     const qn = (previous.qn ?? -1) + 1;
     const current = { qn, answer: q.answer, reserve: !!useReserve, note: q.note || "", pct: q.pct };

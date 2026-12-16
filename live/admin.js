@@ -4,17 +4,24 @@ import { settle, rankWinners } from "./game.js?v=20261118-auto15";
 export const GRACE_MS = 2500; // Presentation delay only; the server's answer deadline stays unchanged.
 const seatJobs = new Map();
 export function assignMissingSeats(db, gid, players, onError = console.error) {
-  if (!gid || seatJobs.has(gid) || !players.some(p => !Number.isInteger(p.seat))) return;
-  seatJobs.set(gid, setTimeout(async () => {
-    let succeeded = false;
-    try { await db.assignSeats(gid); succeeded = true; }
-    catch (e) { onError(e); }
-    finally {
-      seatJobs.delete(gid);
-      // Recheck after joins that arrived while a previous assignment was in flight.
-      if (succeeded) try { assignMissingSeats(db, gid, await db.getPlayers(gid), onError); } catch (e) { onError(e); }
-    }
-  }, 300));
+  if (!gid) return;
+  const pending = players.filter(p => !Number.isInteger(p.seat));
+  const existing = seatJobs.get(gid);
+  if (existing) { existing.pending = pending; return; }
+  if (!pending.length) return;
+  const job = { pending }; seatJobs.set(gid, job);
+  // No timer here: background-tab timer throttling used to delay seat allocation.
+  Promise.resolve().then(async () => {
+    try {
+      while (job.pending.length) {
+        const batch = job.pending.slice(0, 200); job.pending = job.pending.slice(200);
+        await db.assignSeats(gid, batch);
+        const done = new Set(batch.map(p => p.id));
+        job.pending = job.pending.filter(p => !done.has(p.id));
+      }
+    } catch (e) { onError(e); }
+    finally { seatJobs.delete(gid); }
+  });
 }
 
 /** The timer starts automatically only after every active phone has received this question. */
@@ -38,7 +45,7 @@ export function autoPrepare(db, gid, game, onError) {
   };
   const unsubscribe = db.watchReadyCount(gid, game.qn, count => {
     ready = count;
-    if (!cancelled && !running && ready >= game.aliveBefore) { clearTimeout(timer); timer = setTimeout(start, 0); }
+    if (!cancelled && !running && ready >= game.aliveBefore) { clearTimeout(timer); Promise.resolve().then(start); }
   });
   return () => { cancelled = true; clearTimeout(timer); unsubscribe(); };
 }

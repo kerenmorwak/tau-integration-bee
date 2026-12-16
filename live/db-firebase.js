@@ -9,7 +9,7 @@ import {
   query, where, writeBatch, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js?v=20261112-sound4";
-import { createClock } from "./clock.js?v=20261216-reliability";
+import { createClock } from "./clock.js?v=20261216-speed2";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -62,16 +62,17 @@ onAuthStateChanged(auth, u => readyResolve(u));
 
 /** Player identity: anonymous sign-in (kept per browser, so a refresh is the same player). */
 export async function init() {
+  void syncClock();
   await authReady;
-  await Promise.all([auth.currentUser ? null : signInAnonymously(auth), syncClock()]);
+  if (!auth.currentUser) await signInAnonymously(auth);
   return auth.currentUser.uid;
 }
 export function onAdmin(cb) {
+  void syncClock();
   return onAuthStateChanged(auth, async u => {
     if (!u || u.isAnonymous) return cb(null);
     try {
       await getDoc(doc(db, "admin", "questions"));
-      await syncClock();
       if (auth.currentUser?.uid === u.uid) cb({ email: u.email, uid: u.uid });
     } catch (e) { cb(null, e); }
   });
@@ -116,7 +117,9 @@ export function watchGame(gid, cb) {
     if (!stopped) timer = setTimeout(poll, (["preparing", "question", "settling"].includes(last?.phase) ? 4000 : 15000) + Math.random() * 1000);
   };
   const resume = () => { if (document.visibilityState === "visible") poll(); };
-  const unsubscribe = onSnapshot(ref, accept, e => { problem = true; cb(last, e); });
+  // We ignore optimistic writes, so the server acknowledgement MUST also emit
+  // when it changes only metadata (for example a numeric seat counter or phase).
+  const unsubscribe = onSnapshot(ref, { includeMetadataChanges: true }, accept, e => { problem = true; cb(last, e); });
   document.addEventListener("visibilitychange", resume);
   window.addEventListener("online", resume);
   timer = setTimeout(poll, 1500);
@@ -139,8 +142,11 @@ export function watchReadyCount(gid, qn, cb) {
 }
 export async function markReady(gid, qn) {
   const uid = auth.currentUser.uid, ref = doc(db, "games", gid, "ready", `${qn}_${uid}`);
-  if ((await getDocFromServer(ref)).exists()) return;
-  await setDoc(ref, { uid, q: qn, at: serverTimestamp() });
+  try { await setDoc(ref, { uid, q: qn, at: serverTimestamp() }); }
+  catch (error) {
+    // A reload can acknowledge an already-received question. Rules keep it immutable.
+    if (!(await getDocFromServer(ref)).exists()) throw error;
+  }
 }
 export async function getAnswers(gid, qn) {
   const s = await getDocs(query(collection(db, "games", gid, "answers"), where("q", "==", qn)));
@@ -176,8 +182,8 @@ export const patchGame = (gid, patch) => updateDoc(doc(db, "games", gid), withSe
 export async function openPreparedQuestion(gid, expectedQn, current, patch) {
   const ref = doc(db, "games", gid), privateRef = doc(db, "admin", "state");
   return runTransaction(db, async tx => {
-    const [game, state, config] = await Promise.all([tx.get(ref), tx.get(privateRef), tx.get(doc(db, "config", "current"))]);
-    if (config.data()?.gameId !== gid || !state.exists() || !game.exists() ||
+    const [game, config] = await Promise.all([tx.get(ref), tx.get(doc(db, "config", "current"))]);
+    if (config.data()?.gameId !== gid || !game.exists() ||
         game.data().qn !== expectedQn || !["lobby", "reveal"].includes(game.data().phase)) return false;
     tx.update(privateRef, { current, gameId: gid });
     tx.update(ref, withServerTime(patch));
@@ -195,10 +201,12 @@ export async function startPreparedQuestion(gid, qn) {
 }
 // Count after joining has closed, so a last-moment join is included in readiness.
 export async function prepareRoster(gid, qn) {
-  const count = (await getPlayers(gid)).filter(p => p.alive).length;
   const ref = doc(db, "games", gid);
+  // Joining is already closed. Fetch the roster alongside the transaction read.
+  const roster = getPlayers(gid);
   return runTransaction(db, async tx => {
-    const s = await tx.get(ref);
+    const [s, players] = await Promise.all([tx.get(ref), roster]);
+    const count = players.filter(p => p.alive).length;
     if (!s.exists() || s.data().phase !== "preparing" || s.data().qn !== qn || s.data().aliveBefore > 0) return;
     if (count > 0) tx.update(ref, { aliveBefore: count });
   });
@@ -227,16 +235,15 @@ export async function getPlayers(gid) {
   return s.docs.map(d => ({ id: d.id, ...fix(d.data()) }));
 }
 /** Organizer-only assignment. Concurrent projectors share one transactional seat counter. */
-export async function assignSeats(gid) {
-  const candidates = (await getPlayers(gid)).filter(p => !Number.isInteger(p.seat))
+export async function assignSeats(gid, roster) {
+  const candidates = (roster || await getPlayers(gid)).filter(p => !Number.isInteger(p.seat))
     .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id)).slice(0, 200);
   if (!candidates.length) return;
   const gameRef = doc(db, "games", gid);
   return runTransaction(db, async tx => {
-    const game = await tx.get(gameRef);
-    if (!game.exists()) return;
     const refs = candidates.map(p => doc(db, "games", gid, "players", p.id));
-    const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+    const [game, ...snapshots] = await Promise.all([tx.get(gameRef), ...refs.map(ref => tx.get(ref))]);
+    if (!game.exists()) return;
     let seat = game.data().seatCount || 0;
     snapshots.forEach((s, i) => { if (s.exists() && !Number.isInteger(s.data().seat)) tx.update(refs[i], { seat: ++seat }); });
     if (seat !== (game.data().seatCount || 0)) tx.update(gameRef, { seatCount: seat });

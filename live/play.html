@@ -52,7 +52,7 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK } from "./db.js?v=20261216-reliability";
+import db, { MOCK } from "./db.js?v=20261216-speed2";
 import { presentationStage } from "./reveal-sequence.js?v=20261215-lights";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 const $ = id => document.getElementById(id);
@@ -162,9 +162,8 @@ function render() {
 
   if (game.phase === "preparing") {
     if (!me.alive) return spectator();
-    screen("", `<h1>מתכוננים לשאלה</h1><p id="readyState">השעון יתחיל אוטומטית כשכל הטלפונים מוכנים.</p><p class="sub">השאירו את הדף פתוח על המסך.</p>`);
-    requestAnimationFrame(acknowledgeQuestion);
-    return;
+    // No answer can exist yet. Do not spend answering time reading a missing doc.
+    answerChecks.add(`${gid}:${game.qn}`);
   }
 
   const activeThisRound = me.alive || me.outQ === game.qn;
@@ -178,8 +177,8 @@ function render() {
     return screen(me.alive ? "lit" : "out", `<h1>${me.alive ? "האור שלך נשאר דולק" : "האור שלך כבה"}</h1><p class="sub">מיד התוצאות</p>`);
   }
 
-  if (game.phase === "question" || game.phase === "reading" || game.phase === "settling") {
-    const qn = game.qn, reading = game.phase === "reading", settling = game.phase === "settling";
+  if (["preparing", "question", "reading", "settling"].includes(game.phase)) {
+    const qn = game.qn, preparing = game.phase === "preparing", reading = preparing || game.phase === "reading", settling = game.phase === "settling";
     if (!activeThisRound) return spectator();
     if (!reading) restoreAnswer(qn);
     const checking = restoring.has(`${gid}:${qn}`);
@@ -216,7 +215,11 @@ function render() {
     });
     if (checking) $("state").textContent = "בודקים אם כבר ענית...";
     if (picked != null) $("state").textContent = `ענית ${LETTERS[picked]}. מחכים לחשיפה.`;
-    if (reading) { $("state").textContent = "קוראים את השאלה. התשובות ייפתחו עוד רגע."; return; }
+    if (reading) {
+      $("state").textContent = preparing ? "השאלה מוכנה. מיד מתחילים לענות." : "קוראים את השאלה. התשובות ייפתחו עוד רגע.";
+      if (preparing) requestAnimationFrame(acknowledgeQuestion);
+      return;
+    }
     if (settling) { $("state").textContent = picked != null ? `ענית ${LETTERS[picked]}. בודקים תשובות...` : "הזמן נגמר. בודקים תשובות..."; return; }
     return countdown();
   }
