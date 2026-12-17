@@ -188,7 +188,7 @@ import db, { MOCK, link } from "./db.js?v=20261216-fast4";
 import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 import { autoReveal, autoPrepare, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261216-fast4";
-import { Sound } from "./sound.js?v=20261216-fast4";
+import { Sound } from "./sound.js?v=20261217-audio1";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 const sound = new Sound();
 function cue() {
@@ -197,9 +197,11 @@ function cue() {
   if (!ph) { sound.stop(); return; }
   if (ph === "lobby") sound.lobby();
   else if (ph === "reading" || ph === "preparing") sound.reading();
+  else if (sequence.stage === "scan") sound.roll(SWEEP_MS / 1000, (performance.now() - sequence.startedAt) / 1000);
   else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (db.now() - game.openedAt) / 1000));
-  else if (ph === "settling" || sequence.stage === "scan") sound.roll(SWEEP_MS / 1000);
-  else if (ph === "reveal" && sequence.stage !== "idle") sound.reveal(game.eliminated ?? 0);
+  else if (ph === "settling") sound.roll(SWEEP_MS / 1000);
+  else if (ph === "reveal" && sequence.stage === "cut") sound.reveal(Math.max(0, (performance.now() - sequence.startedAt - SWEEP_MS) / 1000));
+  else if (ph === "reveal") sound.stop();
   else if (ph === "end") sound.fanfare();
 }
 let autoKey = null, autoCancel = () => {};
@@ -219,12 +221,12 @@ const sequence = new RevealSequence({
     hall?.sweep(startedAt); paintPlayers();
     $("suspense").hidden = false; $("suspense").textContent = "מי ממשיכים לשלב הבא?";
     $("count").parentElement.hidden = true; banner("");
-    if (sound.on) sound.roll(SWEEP_MS / 1000);
+    if (sound.on) sound.roll(SWEEP_MS / 1000, (performance.now() - startedAt) / 1000);
   },
   cut: () => {
     hall?.sweep(); paintPlayers();
     $("suspense").textContent = "";
-    if (sound.on) sound.reveal(game.eliminated ?? 0);
+    if (sound.on) sound.reveal();
   },
   result: () => { $("suspense").hidden = true; render(); }
 });
@@ -327,7 +329,7 @@ function runTimer() {
   const step = () => {
     const left = Math.max(0, Math.ceil(game.seconds - (db.now() - game.openedAt) / 1000));
     $("timer").textContent = left; $("timer").classList.toggle("low", left <= 3);
-    if (left <= 0) { clearInterval(tick); sequence.start(roundKey()); }
+    if (left <= 0) { clearInterval(tick); sequence.start(roundKey(), performance.now() + game.openedAt + game.seconds * 1000 - db.now()); }
   };
   step(); tick = setInterval(step, 250);
 }

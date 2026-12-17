@@ -1,6 +1,12 @@
-// Restrained, sample-based cues for the projector. Phones remain silent.
+// Sample-based cues for the projector. Phones remain silent.
 // Source recordings and license links: audio/credits.html.
-const ASSETS = ['clock', 'tension', 'reveal', 'victory'];
+const ASSETS = {
+  clock: 'quiz-countdown-15s.mp3', tension: 'cinematic-rise.mp3',
+  reveal: 'cinematic-impact.mp3', victory: 'victory.mp3'
+};
+const CLIMAX_AT = 15;
+const RISE_LENGTH = 2.4;
+const RISE_LOOP_START = 2.1;
 export class Sound {
   constructor() {
     this.on = false; this.ac = null; this.cur = []; this.vol = .35;
@@ -17,8 +23,8 @@ export class Sound {
     }
     // Resume during the click gesture; load the complete cue set before enabling it.
     await this.ac.resume();
-    if (!this.loading) this.loading = Promise.all(ASSETS.map(async name => {
-      const response = await fetch(new URL(`./audio/${name}.mp3`, import.meta.url));
+    if (!this.loading) this.loading = Promise.all(Object.entries(ASSETS).map(async ([name, file]) => {
+      const response = await fetch(new URL(`./audio/${file}`, import.meta.url));
       if (!response.ok) throw new Error(`Audio ${name}: ${response.status}`);
       this.buffers[name] = await this.ac.decodeAudioData(await response.arrayBuffer());
     })).catch(error => { this.loading = null; throw error; });
@@ -41,44 +47,52 @@ export class Sound {
     }
     this.cur = []; this.rollStart = null; this.cdEnd = null;
   }
-  sample(name, at, volume, { loop = false, rate = 1, offset = 0 } = {}) {
+  sample(name, at, volume, { loop = false, loopStart = 0, loopEnd = 0, rate = 1, offset = 0 } = {}) {
     const source = this.ac.createBufferSource(), gain = this.ac.createGain();
     source.buffer = this.buffers[name]; source.loop = loop; source.playbackRate.value = rate;
+    source.loopStart = loopStart; source.loopEnd = loopEnd;
     gain.gain.setValueAtTime(volume, at); source.connect(gain); gain.connect(this.master);
-    source.start(at, offset); this.cur.push({ source, gain });
-    source.onended = () => { source.disconnect(); gain.disconnect(); };
-    return { source, gain };
+    source.start(at, offset);
+    const cue = { source, gain }; this.cur.push(cue);
+    source.onended = () => { source.disconnect(); gain.disconnect(); this.cur = this.cur.filter(x => x !== cue); };
+    return cue;
   }
   // Leave room for the presenter and audience instead of playing a constant pad.
   lobby() { if (this.on) this.stop(); }
   reading() { if (this.on) this.stop(); }
   countdown(secondsLeft) {
     if (!this.on) return;
-    this.stop(); const t = this.now, remaining = Math.max(0, secondsLeft), end = t + remaining;
+    this.stop(); const t = this.now, remaining = Math.max(0, Number(secondsLeft) || 0), end = t + remaining;
     this.cdEnd = end;
     if (remaining > 0) {
-      const clock = this.sample('clock', t, .34, { loop: true, offset: (2 - remaining % 2) % 2 });
-      clock.gain.gain.linearRampToValueAtTime(.48, end);
-      clock.gain.gain.setTargetAtTime(0, end, .012); clock.source.stop(end + .08);
-      // A quiet, rounded pulse marks the final three seconds without high beeps.
-      for (let left = 3; left >= 1; left--) if (end - left >= t) {
-        this.sample('reveal', end - left, .10, { rate: 1.15 });
-      }
+      // Seek instead of restarting if sound is enabled after the question opens.
+      // The last accent, not the file's trailing reverb, meets the answer deadline.
+      this.sample('clock', t + Math.max(0, remaining - CLIMAX_AT), .72,
+        { offset: Math.max(0, CLIMAX_AT - remaining) });
     }
     this.rollFrom(end);
   }
-  rollFrom(at, build = 2.4) {
-    this.rollStart = at;
-    const roll = this.sample('tension', at, .08, { loop: true, rate: .85 });
-    roll.gain.gain.linearRampToValueAtTime(.48, at + Math.max(.1, build));
+  rollFrom(at, build = RISE_LENGTH, elapsed = 0) {
+    this.rollStart = at - elapsed;
+    const rate = RISE_LENGTH / build, position = Math.max(0, elapsed) * rate;
+    const offset = position < RISE_LENGTH ? position : RISE_LOOP_START + (position - RISE_LENGTH) % (RISE_LENGTH - RISE_LOOP_START);
+    this.sample('tension', at, .58, {
+      loop: true, loopStart: RISE_LOOP_START, loopEnd: RISE_LENGTH, rate, offset
+    });
   }
-  roll(build = 2.4) {
-    if (!this.on || (this.rollStart != null && this.now >= this.rollStart)) return;
-    this.stop(); this.rollFrom(this.now, build);
-  }
-  reveal() {
+  roll(build = RISE_LENGTH, elapsed = 0) {
     if (!this.on) return;
-    this.stop(); this.sample('reveal', this.now, .78);
+    build = Math.max(.1, build); elapsed = Math.max(0, elapsed);
+    const start = this.now - elapsed;
+    // Repeated snapshots must not restart the riser; a corrected server timestamp
+    // can seek it, and an early reveal cancels the scheduled 15-second cue.
+    if (this.rollStart != null && Math.abs(this.rollStart - start) < .15) return;
+    this.stop(); this.rollFrom(this.now, build, elapsed);
+  }
+  reveal(elapsed = 0) {
+    if (!this.on) return;
+    this.stop();
+    if (elapsed < this.buffers.reveal.duration) this.sample('reveal', this.now, .9, { offset: Math.max(0, elapsed) });
   }
   fanfare() {
     if (!this.on) return;

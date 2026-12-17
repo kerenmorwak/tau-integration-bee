@@ -1,6 +1,20 @@
 # Audio sources
 
-The four audio files in this folder are edited from recordings/sound designs released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The original authors retain credit for their work. No sound from a television programme is used.
+These edited cues accompany the game's timer and reveal animation. No sound from a television programme is used. Licenses differ by source, as listed below.
+
+## Countdown and reveal (2026-12-17)
+
+| Game file | Original | Author | License and edits |
+| --- | --- | --- | --- |
+| quiz-countdown-15s.mp3 | [Quiz Countdown](https://pixabay.com/music/corporate-quiz-countdown-194417/) | PaoloArgento | [Pixabay Content License](https://pixabay.com/service/license-summary/); excerpt 72.56–88.76 s, crescendo and short tail, level adjustment, MP3 encoding. Final rhythmic accent aligned to 15 s. |
+| cinematic-rise.mp3 | [Cinematic Riser Impact](https://pixabay.com/sound-effects/film-special-effects-cinematic-riser-impact-242635/) | Universfield | [Pixabay Content License](https://pixabay.com/service/license-summary/); pre-impact section stretched without changing pitch to the 2.4 s chair sweep, seamless hold loop, level adjustment, MP3 encoding. |
+| cinematic-impact.mp3 | Same as above | Universfield | Same license; impact and tail separated from the riser, edge fades, level adjustment, MP3 encoding. Triggered when the chairs switch off. |
+
+Sources were downloaded by the organizer and licenses checked on 2026-12-17. These files are components of the game, not a standalone stock-audio collection. The unedited originals are not included. The Pixabay license is separate from any source-code license. These credits also apply to exported game demonstration videos.
+
+## Previous cues
+
+The following retained legacy cues use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | File | Original | Author | Changes |
 | --- | --- | --- | --- |
