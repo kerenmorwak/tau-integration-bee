@@ -85,7 +85,7 @@ const loadChoices = () => {
   } catch { return {}; }
 };
 const saveChoices = () => { try { localStorage.setItem(choiceKey(), JSON.stringify(myChoice)); } catch {} };
-let answerChecks = new Set(), restoring = new Set();
+let answerChecks = new Set();
 const readySent = new Set(), readyPending = new Set();
 async function acknowledgeQuestion() {
   if (!gid || game?.phase !== "preparing" || !me?.alive || document.visibilityState !== "visible" || navigator.onLine === false) return;
@@ -103,16 +103,13 @@ setInterval(acknowledgeQuestion, 1500);
 async function restoreAnswer(qn) {
   const gameId = gid, key = `${gameId}:${qn}`;
   if (answerChecks.has(key) || myChoice[qn] != null) return;
-  answerChecks.add(key); restoring.add(key);
+  answerChecks.add(key);
   try {
-    const lookup = db.getMyAnswer(gameId, qn).then(prior => {
-      if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); lastKey = ""; render(); }
-      return prior;
-    });
-    const prior = await bounded(lookup);
-    if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); }
+    // Restore in the background. A slow read must not lock a new player's buttons.
+    // Firestore still rejects a second answer, even if this lookup is delayed.
+    const prior = await db.getMyAnswer(gameId, qn);
+    if (prior && gid === gameId) { myChoice[qn] = prior.choice; saveChoices(); lastKey = ""; render(); }
   } catch {} // A missing document is not readable under the ownership rules. A later submission is still checked by the server.
-  finally { restoring.delete(key); if (gid === gameId) { lastKey = ""; render(); } }
 }
 try { uid = await db.init(); } catch (e) { screen("", `<h1>לא הצלחנו להתחבר</h1><p class="sub">${e.code === "auth/too-many-requests" ? "יש כרגע עומס על ההצטרפות מהרשת הזו. נסו לעבור לגלישה סלולרית ורעננו את הדף." : "בדקו שיש חיבור לאינטרנט ורעננו את הדף."}</p>`); throw e; }
 keepAwake();
@@ -122,7 +119,7 @@ db.watchConfig((c, error) => {
   const next = c?.gameId || null;
   if (next === gid && cfgSeen) { if (!gid) render(); return; } cfgSeen = true;
   clearInterval(tick); clearTimeout(presentationTimer);
-  unsub.forEach(f => f()); unsub = []; gid = next; game = null; me = null; myChoice = loadChoices(); lastKey = ""; answerChecks = new Set(); restoring = new Set();
+  unsub.forEach(f => f()); unsub = []; gid = next; game = null; me = null; myChoice = loadChoices(); lastKey = ""; answerChecks = new Set();
   if (!gid) return render();
   const watchedGame = gid;
   screen("", `<h1>נפתח משחק חדש</h1><p>מיד אפשר להצטרף.</p>`);
@@ -149,7 +146,7 @@ function render() {
   if (presentation.nextAt) presentationTimer = setTimeout(() => { lastKey = ""; render(); }, Math.max(0, presentation.nextAt - db.now()) + 10);
   // Rebuild the answer buttons only when something on them changes, so a snapshot cannot swallow a tap.
   const rk = `${gid}:${game.qn}`;
-  const key = [game.phase, game.qn, me?.alive, me?.seat, !!me, presentation.stage, game.acceptingAnswers, game.openedAt, myChoice[game.qn], restoring.has(rk), pendingAnswers.has(rk)].join("|");
+  const key = [game.phase, game.qn, me?.alive, me?.seat, !!me, presentation.stage, game.acceptingAnswers, game.openedAt, myChoice[game.qn], pendingAnswers.has(rk)].join("|");
   if (key === lastKey) return;
   clearInterval(tick);
   lastKey = key;
@@ -195,7 +192,6 @@ function render() {
     const qn = game.qn, preparing = game.phase === "preparing", reading = preparing || game.phase === "reading", settling = game.phase === "settling";
     if (!activeThisRound) return spectator();
     if (!reading) restoreAnswer(qn);
-    const checking = restoring.has(`${gid}:${qn}`);
     const roundKey = `${gid}:${qn}`, sending = pendingAnswers.has(roundKey);
     const picked = myChoice[qn];
     screen("", `<div class="qtop"><span class="pct">${game.isReserve ? "שאלת חיזוק" : game.pct + "%"}</span><span class="clock" id="clock"></span></div>
@@ -206,9 +202,9 @@ function render() {
     game.opts.forEach((o, i) => {
       const b = document.createElement("button"); b.type = "button";
       b.innerHTML = `<span class="k">${LETTERS[i]}</span><span></span>`; b.lastChild.textContent = o;
-      if (picked != null || checking || sending || reading || settling || !game.acceptingAnswers) { b.disabled = true; if (picked === i) b.classList.add("picked"); }
+      if (picked != null || sending || reading || settling || !game.acceptingAnswers) { b.disabled = true; if (picked === i) b.classList.add("picked"); }
       b.onclick = async () => {
-        if (myChoice[qn] != null || checking || pendingAnswers.has(roundKey) || game?.phase !== "question" || game.qn !== qn || !game.acceptingAnswers || db.now() >= game.openedAt + game.seconds * 1000) return;
+        if (myChoice[qn] != null || pendingAnswers.has(roundKey) || game?.phase !== "question" || game.qn !== qn || !game.acceptingAnswers || db.now() >= game.openedAt + game.seconds * 1000) return;
         const gameId = gid;
         pendingAnswers.add(roundKey);
         main.querySelectorAll(".opts button").forEach((x, j) => { x.disabled = true; x.classList.toggle("picked", j === i); });
@@ -227,7 +223,6 @@ function render() {
       };
       $("opts").appendChild(b);
     });
-    if (checking) $("state").textContent = "בודקים אם כבר ענית...";
     if (picked != null) $("state").textContent = `ענית ${LETTERS[picked]}. מחכים לחשיפה.`;
     if (reading) {
       $("state").textContent = preparing ? "השאלה מוכנה. מיד מתחילים לענות." : "קוראים את השאלה. התשובות ייפתחו עוד רגע.";

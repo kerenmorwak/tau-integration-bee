@@ -188,21 +188,37 @@ import db, { MOCK, link } from "./db.js?v=20261216-fast4";
 import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 import { autoReveal, autoPrepare, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261216-fast4";
-import { Sound } from "./sound.js?v=20261217-audio1";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
-const sound = new Sound();
+// Sound is optional: even a missing module must not block the game imports.
+let sound = null, soundLoading = false, soundRequest = 0;
+function disableSound(failed = false) {
+  soundRequest++; soundLoading = false;
+  try { sound?.disable(); } catch {}
+  $("soundBtn").textContent = failed ? "הסאונד לא זמין · המשחק ממשיך" : "הפעלת סאונד";
+  $("soundBtn").setAttribute("aria-pressed", "false");
+}
+function playSound(method, ...args) {
+  if (!sound?.on) return;
+  try { sound[method](...args); } catch { disableSound(true); }
+}
+function soundDeadline(promise) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Sound module timeout")), 8000); })
+  ]).finally(() => clearTimeout(timer));
+}
 function cue() {
   const ph = game?.phase;
-  if (!sound.on) return;
-  if (!ph) { sound.stop(); return; }
-  if (ph === "lobby") sound.lobby();
-  else if (ph === "reading" || ph === "preparing") sound.reading();
-  else if (sequence.stage === "scan") sound.roll(SWEEP_MS / 1000, (performance.now() - sequence.startedAt) / 1000);
-  else if (ph === "question" && game.openedAt) sound.countdown(Math.max(0, game.seconds - (db.now() - game.openedAt) / 1000));
-  else if (ph === "settling") sound.roll(SWEEP_MS / 1000);
-  else if (ph === "reveal" && sequence.stage === "cut") sound.reveal(Math.max(0, (performance.now() - sequence.startedAt - SWEEP_MS) / 1000));
-  else if (ph === "reveal") sound.stop();
-  else if (ph === "end") sound.fanfare();
+  if (!ph) { playSound("stop"); return; }
+  if (ph === "lobby") playSound("lobby");
+  else if (ph === "reading" || ph === "preparing") playSound("reading");
+  else if (sequence.stage === "scan") playSound("roll", SWEEP_MS / 1000, (performance.now() - sequence.startedAt) / 1000);
+  else if (ph === "question" && game.openedAt) playSound("countdown", Math.max(0, game.seconds - (db.now() - game.openedAt) / 1000));
+  else if (ph === "settling") playSound("roll", SWEEP_MS / 1000);
+  else if (ph === "reveal" && sequence.stage === "cut") playSound("reveal", Math.max(0, (performance.now() - sequence.startedAt - SWEEP_MS) / 1000));
+  else if (ph === "reveal") playSound("stop");
+  else if (ph === "end") playSound("fanfare");
 }
 let autoKey = null, autoCancel = () => {};
 const $ = id => document.getElementById(id);
@@ -221,12 +237,12 @@ const sequence = new RevealSequence({
     hall?.sweep(startedAt); paintPlayers();
     $("suspense").hidden = false; $("suspense").textContent = "מי ממשיכים לשלב הבא?";
     $("count").parentElement.hidden = true; banner("");
-    if (sound.on) sound.roll(SWEEP_MS / 1000, (performance.now() - startedAt) / 1000);
+    playSound("roll", SWEEP_MS / 1000, (performance.now() - startedAt) / 1000);
   },
   cut: () => {
     hall?.sweep(); paintPlayers();
     $("suspense").textContent = "";
-    if (sound.on) sound.reveal();
+    playSound("reveal");
   },
   result: () => { $("suspense").hidden = true; render(); }
 });
@@ -235,14 +251,30 @@ db.onAdmin((u, error) => {
   $("signin").hidden = !!u;
   $("signinErr").textContent = error ? "אין לחשבון הזה הרשאת ניהול. התחברו עם חשבון המארגנת." : "";
   ["top", "hall", "side", "soundBox"].forEach(id => ($(id).hidden = !u));
-  if (!u) sound.disable();
+  if (!u) disableSound();
   if (u && !hall) start();
 });
 $("soundBtn").onclick = async () => {
-  if (sound.on) { sound.disable(); $("soundBtn").textContent = "הפעלת סאונד"; $("soundBtn").setAttribute("aria-pressed", "false"); return; }
-  try { await sound.enable(); sound.setVolume(+$("vol").value); $("soundBtn").textContent = "סאונד פועל"; $("soundBtn").setAttribute("aria-pressed", "true"); cue(); } catch { $("soundBtn").textContent = "הסאונד לא הופעל, לחצו לניסיון חוזר"; }
+  if (sound?.on || soundLoading) { disableSound(); return; }
+  const request = ++soundRequest;
+  soundLoading = true; $("soundBtn").textContent = "טוען סאונד · לחצו לביטול";
+  try {
+    await soundDeadline((async () => {
+      if (!sound) {
+        const { Sound } = await import("./sound.js?v=20261218-safeaudio1");
+        if (request !== soundRequest) return;
+        sound = new Sound();
+      }
+      await sound.enable();
+    })());
+    if (request !== soundRequest) return;
+    sound.ac.onstatechange = () => { if (sound.on && sound.ac.state !== "running") disableSound(true); };
+    sound.setVolume(+$("vol").value);
+    $("soundBtn").textContent = "סאונד פועל"; $("soundBtn").setAttribute("aria-pressed", "true"); cue();
+  } catch { if (request === soundRequest) disableSound(true); }
+  finally { if (request === soundRequest) soundLoading = false; }
 };
-$("vol").oninput = e => sound.setVolume(+e.target.value);
+$("vol").oninput = e => playSound("setVolume", +e.target.value);
 $("fullBtn").onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -254,7 +286,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261216-fast4"), location.href).href;
+  const url = new URL(link("play.html", "v=20261218-safeaudio1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });

@@ -140,7 +140,7 @@ import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from
 import { revealNow, autoReveal, autoPrepare, assignMissingSeats } from "./admin.js?v=20261216-fast4";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261216-fast4"); $("playLink").href = link("play.html", "v=20261216-fast4");
+$("hostLink").href = link("host.html", "v=20261218-safeaudio1"); $("playLink").href = link("play.html", "v=20261218-safeaudio1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 let readyIds = new Set();
