@@ -184,10 +184,10 @@ body { padding: 16px; overflow: hidden; }
 <script type="module">
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
-import db, { MOCK, link } from "./db.js?v=20261216-fast4";
+import db, { MOCK, link } from "./db.js?v=20261218-direct1";
 import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal, autoPrepare, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261216-fast4";
+import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261218-direct1";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 // Sound is optional: even a missing module must not block the game imports.
 let sound = null, soundLoading = false, soundRequest = 0;
@@ -286,7 +286,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261218-safeaudio1"), location.href).href;
+  const url = new URL(link("play.html", "v=20261218-direct1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -306,12 +306,11 @@ function start() {
 
 let answerUnsub = null, answerQn = null;
 function watchAnswers() {
-  const preparing = game?.phase === "preparing";
-  const qn = preparing || game?.phase === "question" ? game.qn : null;
+  const qn = game?.phase === "question" ? game.qn : null;
   const key = qn == null ? null : `${gid}:${game.phase}:${qn}`;
   if (key === answerQn) return;
   answerUnsub && answerUnsub(); answerUnsub = null; answerQn = key; answered = 0;
-  if (qn != null) answerUnsub = (preparing ? db.watchReadyCount : db.watchAnswerCount)(gid, qn, n => { answered = n; renderCount(); });
+  if (qn != null) answerUnsub = db.watchAnswerCount(gid, qn, n => { answered = n; renderCount(); });
 }
 
 const alive = () => players.filter(p => p.alive);
@@ -322,8 +321,7 @@ function renderCount() {
   if (pending) return;
   if (!game) return setCount(0, "התיישבו באולם");
   if (game.phase === "lobby") return setCount(players.length, "התיישבו באולם");
-  if (game.phase === "preparing") return setCount(answered, `טלפונים מוכנים מתוך ${game.aliveBefore}`);
-  if (game.phase === "question") return setCount(answered, `ענו מתוך ${game.aliveBefore ?? alive().length}`);
+  if (game.phase === "question") return setCount(answered, `ענו מתוך ${game.aliveBefore || alive().length}`);
   if (game.phase === "reading") return setCount(alive().length, "במשחק");
   return setCount(game.remaining ?? alive().length, "ענו נכון");
 }
@@ -370,8 +368,8 @@ function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; ret
 
 function render() {
   watchAnswers();
-  const ak = ["preparing", "question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
-  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? (game.phase === "preparing" ? autoPrepare : autoReveal)(db, gid, game, console.error, { delay: BACKUP_DELAY_MS }) : () => {}; }
+  const ak = ["question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
+  if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? autoReveal(db, gid, game, console.error, { delay: BACKUP_DELAY_MS }) : () => {}; }
   const phase = game?.phase || "none";
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;

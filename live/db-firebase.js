@@ -183,25 +183,33 @@ export async function newGame(base, state) {
 }
 export const patchGame = (gid, patch) => updateDoc(doc(db, "games", gid), withServerTime(patch));
 // Only one control panel may advance a given round; private and public state move together.
-export async function openPreparedQuestion(gid, expectedQn, current, patch) {
+export async function openQuestion(gid, expectedQn, current, patch) {
   const ref = doc(db, "games", gid), privateRef = doc(db, "admin", "state");
-  return runTransaction(db, async tx => {
+  const opened = await runTransaction(db, async tx => {
     const [game, config] = await Promise.all([tx.get(ref), tx.get(doc(db, "config", "current"))]);
     if (config.data()?.gameId !== gid || !game.exists() ||
         game.data().qn !== expectedQn || !["lobby", "reveal"].includes(game.data().phase)) return false;
     tx.update(privateRef, { current, gameId: gid });
-    tx.update(ref, withServerTime(patch));
+    tx.update(ref, withServerTime({ ...patch, phase: "question", acceptingAnswers: true, openedAt: SERVER_TIME, aliveBefore: 0 }));
     return true;
   });
+  // Count after registration closes, in the background. The question and its
+  // answer buttons are already open; this count only enables an early reveal.
+  if (opened) void prepareRoster(gid, patch.qn).catch(console.error);
+  return opened;
 }
+// Retain the export for already-open control tabs during deployment.
+export const openPreparedQuestion = openQuestion;
 export async function startPreparedQuestion(gid, qn) {
   const ref = doc(db, "games", gid);
-  return runTransaction(db, async tx => {
+  const opened = await runTransaction(db, async tx => {
     const s = await tx.get(ref);
-    if (!s.exists() || s.data().phase !== "preparing" || s.data().qn !== qn) return false;
+    if (!s.exists() || !["preparing", "reading"].includes(s.data().phase) || s.data().qn !== qn) return false;
     tx.update(ref, { phase: "question", acceptingAnswers: true, openedAt: serverTimestamp() });
     return true;
   });
+  if (opened) void prepareRoster(gid, qn).catch(console.error);
+  return opened;
 }
 // Count after joining has closed, so a last-moment join is included in readiness.
 export async function prepareRoster(gid, qn) {
@@ -211,7 +219,7 @@ export async function prepareRoster(gid, qn) {
   return runTransaction(db, async tx => {
     const [s, players] = await Promise.all([tx.get(ref), roster]);
     const count = players.filter(p => p.alive).length;
-    if (!s.exists() || s.data().phase !== "preparing" || s.data().qn !== qn || s.data().aliveBefore > 0) return;
+    if (!s.exists() || s.data().phase !== "question" || s.data().qn !== qn || s.data().aliveBefore > 0) return;
     if (count > 0) tx.update(ref, { aliveBefore: count });
   });
 }

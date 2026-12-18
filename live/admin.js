@@ -4,9 +4,6 @@ import { settle, rankWinners } from "./game.js?v=20261118-auto15";
 // Presentation delay only; the server rejects any answer sent after the deadline, so a short wait is enough
 // for answers already in flight to land.
 export const GRACE_MS = 1000;
-// The clock starts when every active phone has the question, or after this wait at most,
-// so one phone that went to sleep can no longer hold up the whole hall.
-export const READY_WAIT_MS = 2500;
 // The control panel does the organizer work. The projector only steps in this much later,
 // as a backup, so two screens no longer compete for the same database writes.
 export const BACKUP_DELAY_MS = 2500;
@@ -36,32 +33,10 @@ export function assignMissingSeats(db, gid, players, onError = console.error, { 
   return job;
 }
 
-/** Start the clock when every active phone has the question, or after READY_WAIT_MS, whichever comes first. */
-export function autoPrepare(db, gid, game, onError, { delay = 0 } = {}) {
-  if (game?.phase !== "preparing") return () => {};
-  let cancelled = false, running = false, ready = 0, timer, waitTimer, unsubscribe = () => {};
-  if (!(game.aliveBefore > 0)) {
-    const count = async () => {
-      if (cancelled) return;
-      try { await db.prepareRoster(gid, game.qn); }
-      catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(count, 3000); }
-    };
-    timer = setTimeout(count, delay);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }
-  const start = async () => {
-    if (cancelled || running) return;
-    running = true;
-    try { await db.startPreparedQuestion(gid, game.qn); }
-    catch (e) { (onError || console.error)(e); if (!cancelled) timer = setTimeout(start, 3000); }
-    finally { running = false; }
-  };
-  waitTimer = setTimeout(start, READY_WAIT_MS + delay);
-  unsubscribe = db.watchReadyCount(gid, game.qn, count => {
-    ready = count;
-    if (!cancelled && ready >= game.aliveBefore) { clearTimeout(timer); timer = setTimeout(start, delay); }
-  });
-  return () => { cancelled = true; clearTimeout(timer); clearTimeout(waitTimer); unsubscribe(); };
+// Compatibility for an already-open old tab. No readiness polling or delay.
+export function autoPrepare(db, gid, game, onError = console.error) {
+  if (game?.phase === "preparing") void db.startPreparedQuestion(gid, game.qn).catch(onError);
+  return () => {};
 }
 
 /** Settle the open question: eliminate, record times, publish the result. Safe to call from several screens. */

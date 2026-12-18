@@ -72,27 +72,29 @@ export async function newGame(base, state) {
   write(s); return gid;
 }
 export async function patchGame(gid, patch) { const s = read(); Object.assign(s.games[gid].data, stamp(patch)); write(s); }
-export async function openPreparedQuestion(gid, expectedQn, current, patch) {
+export async function openQuestion(gid, expectedQn, current, patch) {
   const open = () => {
     const s = read(), game = s.games[gid]?.data;
     if (s.config.current?.gameId !== gid || !s.admin.state || !game || game.qn !== expectedQn || !["lobby", "reveal"].includes(game.phase)) return false;
     Object.assign(s.admin.state, { current, gameId: gid });
-    Object.assign(game, stamp(patch)); write(s); return true;
+    Object.assign(game, stamp({ ...patch, phase: "question", acceptingAnswers: true, openedAt: SERVER_TIME,
+      aliveBefore: Object.values(s.games[gid].players).filter(p => p.alive).length })); write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-open", open) : open();
 }
+export const openPreparedQuestion = openQuestion;
 export async function startPreparedQuestion(gid, qn) {
   const start = () => {
     const s = read(), g = s.games[gid];
-    if (!g || g.data.phase !== "preparing" || g.data.qn !== qn) return false;
-    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: serverNow() });
+    if (!g || !["preparing", "reading"].includes(g.data.phase) || g.data.qn !== qn) return false;
+    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: serverNow(), aliveBefore: Object.values(g.players).filter(p => p.alive).length });
     write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-start", start) : start();
 }
 export async function prepareRoster(gid, qn) {
   const s = read(), g = s.games[gid];
-  if (!g || g.data.phase !== "preparing" || g.data.qn !== qn || g.data.aliveBefore > 0) return;
+  if (!g || g.data.phase !== "question" || g.data.qn !== qn || g.data.aliveBefore > 0) return;
   g.data.aliveBefore = Object.values(g.players).filter(p => p.alive).length; write(s);
 }
 export async function updatePlayers(gid, list) { const s = read(); list.forEach(({ id, patch }) => Object.assign(s.games[gid].players[id], patch)); write(s); }

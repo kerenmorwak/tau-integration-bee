@@ -52,7 +52,7 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
-import db, { MOCK } from "./db.js?v=20261216-fast4";
+import db, { MOCK } from "./db.js?v=20261218-direct1";
 import { presentationStage } from "./reveal-sequence.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
 const $ = id => document.getElementById(id);
@@ -86,20 +86,6 @@ const loadChoices = () => {
 };
 const saveChoices = () => { try { localStorage.setItem(choiceKey(), JSON.stringify(myChoice)); } catch {} };
 let answerChecks = new Set();
-const readySent = new Set(), readyPending = new Set();
-async function acknowledgeQuestion() {
-  if (!gid || game?.phase !== "preparing" || !me?.alive || document.visibilityState !== "visible" || navigator.onLine === false) return;
-  const gameId = gid, qn = game.qn, key = `${gameId}:${qn}`;
-  if (readySent.has(key) || readyPending.has(key)) return;
-  readyPending.add(key);
-  try { await db.markReady(gameId, qn); readySent.add(key); }
-  catch {
-    if (gid === gameId && game?.phase === "preparing" && $("readyState")) $("readyState").textContent = "מנסים להתחבר מחדש. השעון עדיין לא התחיל.";
-  } finally { readyPending.delete(key); }
-}
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") acknowledgeQuestion(); });
-window.addEventListener("online", acknowledgeQuestion);
-setInterval(acknowledgeQuestion, 1500);
 async function restoreAnswer(qn) {
   const gameId = gid, key = `${gameId}:${qn}`;
   if (answerChecks.has(key) || myChoice[qn] != null) return;
@@ -128,11 +114,12 @@ db.watchConfig((c, error) => {
     connection(error);
     // Seen live: the clock just started. If the server clock could not be measured, align to it,
     // so a phone with a wrong clock does not lock its buttons or skip straight to "מיד התוצאות".
-    if (g?.phase === "question" && game?.phase === "preparing" && g.qn === game.qn && Number.isFinite(g.openedAt)) db.alignClock(g.openedAt);
+    if (g?.phase === "question" && game && (g.qn !== game.qn || game.phase === "preparing") && Number.isFinite(g.openedAt)) db.alignClock(g.openedAt);
     // An event the phone has received already happened. A clock that runs behind (for example after the
     // screen was locked) would otherwise keep "מיד התוצאות" on screen for the whole lag.
     if (g?.phase === "reveal" || g?.phase === "end") db.clockAtLeast(g.revealedAt);
     else if (g?.phase === "question" || g?.phase === "settling") db.clockAtLeast(g.openedAt);
+    if (g?.phase === "question" && game && g.qn !== game.qn) answerChecks.add(`${watchedGame}:${g.qn}`);
     game = g; render();
   }));
   unsub.push(db.watchPlayer(watchedGame, uid, (p, e) => { if (gid !== watchedGame) return; if (e) { connection(e); return; } me = p; render(); }));
@@ -226,7 +213,6 @@ function render() {
     if (picked != null) $("state").textContent = `ענית ${LETTERS[picked]}. מחכים לחשיפה.`;
     if (reading) {
       $("state").textContent = preparing ? "השאלה מוכנה. מיד מתחילים לענות." : "קוראים את השאלה. התשובות ייפתחו עוד רגע.";
-      if (preparing) requestAnimationFrame(acknowledgeQuestion);
       return;
     }
     if (settling) { $("state").textContent = picked != null ? `ענית ${LETTERS[picked]}. בודקים תשובות...` : "הזמן נגמר. בודקים תשובות..."; return; }
