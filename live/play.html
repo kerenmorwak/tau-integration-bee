@@ -176,7 +176,7 @@ function render() {
   }
   if (presentation.stage === "cut") {
     if (!activeThisRound) return spectator();
-    return screen(me.alive ? "lit" : "out", `<h1>${me.alive ? "האור שלך נשאר דולק" : "האור שלך כבה"}</h1><p class="sub">מיד התוצאות</p>`);
+    return screen(me.alive ? "lit" : "out", `<h1>${me.alive ? "האור שלך עדיין דולק" : "אז לא נורא"}</h1><p class="sub">${me.alive ? "ממשיכים לשחק!" : "מיד התוצאות"}</p>`);
   }
 
   if (["preparing", "question", "reading", "settling"].includes(game.phase)) {

@@ -290,7 +290,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261220-math1"), location.href).href;
+  const url = new URL(link("play.html", "v=20261220-math2"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
