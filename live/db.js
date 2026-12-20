@@ -1,6 +1,6 @@
 // Picks the database: the real Firestore, or the in-browser rehearsal store when the URL has ?mock
 export const MOCK = new URLSearchParams(location.search).has("mock");
-const db = MOCK ? await import("./db-mock.js?v=20261218-direct1") : await import("./db-firebase.js?v=20261218-direct1");
+const db = MOCK ? await import("./db-mock.js?v=20261218-direct1") : await import("./db-firebase.js?v=20261220-sync1");
 export default db;
 
 /** Keep ?mock when building links between the live pages. */

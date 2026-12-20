@@ -134,13 +134,13 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
 import { renderRichText } from "./rich-text.js?v=20261220-math1";
-import db, { MOCK, link } from "./db.js?v=20261218-direct1";
+import db, { MOCK, link } from "./db.js?v=20261220-sync1";
 import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 import { rankWinners, LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261220-results1";
 import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261220-results1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261220-results1"); $("playLink").href = link("play.html", "v=20261220-results1");
+$("hostLink").href = link("host.html", "v=20261220-sync1"); $("playLink").href = link("play.html", "v=20261220-sync1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };

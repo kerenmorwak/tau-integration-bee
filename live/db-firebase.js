@@ -100,12 +100,21 @@ export function watchGame(gid, cb) {
   const ref = doc(db, "games", gid);
   const phases = { lobby: 0, preparing: 1, reading: 2, question: 3, settling: 4, reveal: 5, end: 6 };
   let last = null, encoded = "", stopped = false, polling = false, problem = false, timer;
+  const schedulePoll = () => {
+    clearTimeout(timer);
+    if (stopped) return;
+    const delay = last?.phase === "settling" ? 1000 : ["preparing", "question"].includes(last?.phase) ? 4000 : 15000;
+    timer = setTimeout(poll, delay + Math.random() * (delay === 1000 ? 250 : 1000));
+  };
   const accept = s => {
     if (stopped || s.metadata.hasPendingWrites) return;
     const value = s.exists() ? fix(s.data()) : null;
     if (last && value && (value.qn < last.qn || (value.qn === last.qn && phases[value.phase] < phases[last.phase]))) return;
     const next = JSON.stringify(value);
+    const phaseChanged = value?.phase !== last?.phase || value?.qn !== last?.qn;
     if (next !== encoded || problem) { last = value; encoded = next; problem = false; cb(value); }
+    // Do not carry a 15-second lobby timer into an active question or reveal.
+    if (phaseChanged) schedulePoll();
   };
   const poll = async () => {
     clearTimeout(timer);
@@ -117,7 +126,7 @@ export function watchGame(gid, cb) {
       finally { polling = false; }
     }
     // Realtime snapshots are primary. Jittered fallback reads avoid 100 phones polling together.
-    if (!stopped) timer = setTimeout(poll, (["preparing", "question", "settling"].includes(last?.phase) ? 4000 : 15000) + Math.random() * 1000);
+    schedulePoll();
   };
   const resume = () => { if (document.visibilityState === "visible") poll(); };
   // We ignore optimistic writes, so the server acknowledgement MUST also emit
@@ -126,7 +135,11 @@ export function watchGame(gid, cb) {
   document.addEventListener("visibilitychange", resume);
   window.addEventListener("online", resume);
   timer = setTimeout(poll, 1500);
-  return () => { stopped = true; clearTimeout(timer); unsubscribe(); document.removeEventListener("visibilitychange", resume); window.removeEventListener("online", resume); };
+  const stop = () => { stopped = true; clearTimeout(timer); unsubscribe(); document.removeEventListener("visibilitychange", resume); window.removeEventListener("online", resume); };
+  // The player's committed result can arrive before the public game snapshot.
+  // Reuse the existing read, without opening another listener or delaying any answer.
+  stop.refresh = poll;
+  return stop;
 }
 export function watchPlayers(gid, cb) {
   let last = [];
