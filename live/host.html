@@ -6,6 +6,9 @@
 <title>מסך ההקרנה · האחוזון העליון</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="rich-text.css?v=20261220-math1">
+<script async src="../assets/vendor/katex/katex.min.js" onload="dispatchEvent(new Event('bee-math-ready'))"></script>
 <style>
 /* Projector: question band on top, the hall as the hero, the ladder at the side. */
 body { padding: 16px; overflow: hidden; }
@@ -184,6 +187,7 @@ body { padding: 16px; overflow: hidden; }
 <script type="module">
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
+import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261218-direct1";
 import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
@@ -286,7 +290,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261218-direct1"), location.href).href;
+  const url = new URL(link("play.html", "v=20261220-math1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -340,6 +344,7 @@ function renderLadder() {
 function renderOpts() {
   const box = $("opts"); box.innerHTML = "";
   if (!game || !game.opts || game.phase === "lobby") return;
+  box.classList.toggle("matrix-options", game.opts.some(hasMatrix));
   const reveal = resultsVisible();
   const total = (game.counts || []).reduce((a, b) => a + b, 0);
   game.opts.forEach((o, i) => {
@@ -347,7 +352,7 @@ function renderOpts() {
     el.className = "opt" + (reveal && i === game.answer ? " right" : reveal ? " dim" : "");
     const n = reveal && game.counts ? game.counts[i] : null;
     el.innerHTML = `<div class="bar"></div><span class="k">${LETTERS[i]}</span><span class="t"></span><span class="n">${n ?? ""}</span>`;
-    el.querySelector(".t").textContent = o;
+    renderRichText(el.querySelector(".t"), o);
     box.appendChild(el);
     if (reveal && total) requestAnimationFrame(() => (el.querySelector(".bar").style.width = (n / total * 100) + "%"));
   });
@@ -397,11 +402,11 @@ function render() {
   $("pct").textContent = game.isReserve ? "+" : game.pct + "%";
   $("pctLbl").textContent = game.isReserve ? "שאלת חיזוק" : "שאלת ה־";
   $("qmeta").textContent = (game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length}`) + (game.title ? ` · ${game.title}` : "");
-  $("qtext").textContent = game.q;
+  renderRichText($("qtext"), game.q);
   if (changed || resultsVisible()) { renderOpts(); runTimer(); }
   if (["preparing", "question", "reading"].includes(phase)) banner("");
   const showNote = resultsVisible() && game.note;
-  $("qnote").hidden = !showNote; if (showNote) $("qnote").textContent = game.note;
+  $("qnote").hidden = !showNote; if (showNote) renderRichText($("qnote"), game.note);
   if (phase === "reveal" && resultsVisible()) {
     const out = game.eliminated ?? 0, rem = game.remaining ?? 0;
     banner(rem === 0 ? `כולם נפסלו!<small>זוכה מי שהגיע הכי רחוק</small>` : `${rem} ענו נכון<small>${out === 0 ? "כולם ממשיכים!" : out + " נפסלו"}</small>`);

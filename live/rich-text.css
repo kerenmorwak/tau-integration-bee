@@ -1,0 +1,31 @@
+.rich-text { white-space: normal; }
+.rich-text strong { font-weight: 900; color: inherit; text-decoration: underline; text-underline-offset: .16em; }
+.rich-math { direction: ltr; unicode-bidi: isolate; display: inline-block; max-width: 100%; white-space: normal; vertical-align: middle; }
+.display-math { display: block; text-align: center; overflow-x: auto; padding: 2px 0; }
+.display-math .katex-display { margin: .18em 0; }
+.rich-math .katex { font-size: 1.06em; }
+.rich-math .katex .text { font-family: KaTeX_Main, "Apple Color Emoji", "Segoe UI Emoji", serif; }
+.opts.matrix-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opts.matrix-options > * { min-width: 0; }
+.opts.matrix-options .rich-text { flex: 1; min-width: 0; }
+.opts.matrix-options .rich-math { font-size: .9em; }
+.opt .t { min-width: 0; }
+#main .opts.matrix-options button { gap: 4px; padding: 8px 6px; font-size: 1rem; }
+#main .opts.matrix-options .k { width: .8em; font-size: 1.2rem; }
+#main .q .display-math { font-size: .82em; }
+#main .answer .display-math { font-size: 1rem; }
+#main:has(.display-math) .q { font-size: clamp(1.2rem, 5.3vw, 1.55rem); }
+#main:has(.display-math) .opts:not(.matrix-options) button { padding: 12px 14px; font-size: 1.05rem; line-height: 1.35; }
+.app .top:has(.display-math) { align-items: flex-start; }
+.app .top:has(.display-math) .q-text { font-size: clamp(1.1rem, 2vw, 1.9rem); }
+.app .top:has(.display-math):has(.q-note:not([hidden])) .q-text { font-size: clamp(1rem, 1.55vw, 1.45rem); }
+.app .top:has(.display-math):has(.q-note:not([hidden])) .opt { font-size: 1rem; padding: 6px 8px; }
+.app .top:has(.display-math):has(.q-note:not([hidden])) .q-note { font-size: 1rem; margin-top: 6px; }
+@media (min-width: 761px) {
+  .app:has(.display-math) .ladder ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app:has(.display-math) .ladder li { padding: 3px 5px; gap: 4px; font-size: .8rem; }
+  .app:has(.display-math) .ladder li b { font-size: 1.25rem; }
+}
+@media (min-width: 1101px) and (min-height: 701px) {
+  .app .opts.matrix-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

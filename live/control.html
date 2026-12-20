@@ -7,6 +7,9 @@
 <title>לוח בקרה · האחוזון העליון</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="rich-text.css?v=20261220-math1">
+<script async src="../assets/vendor/katex/katex.min.js" onload="dispatchEvent(new Event('bee-math-ready'))"></script>
 <style>
 /* Control panel: one big next-step button on top, live status, then the question editor. Works on a phone. */
 body { padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
@@ -130,13 +133,14 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
 <script type="module">
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
+import { renderRichText } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261218-direct1";
 import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
 import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261218-direct1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261218-direct1"); $("playLink").href = link("play.html", "v=20261218-direct1");
+$("hostLink").href = link("host.html", "v=20261220-math1"); $("playLink").href = link("play.html", "v=20261220-math1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
@@ -227,10 +231,10 @@ function render() {
   const cur = state?.current;
   now.innerHTML = `<div class="meta"></div><div class="q"></div><div class="ans"></div><div class="note hint"></div>`;
   now.querySelector(".meta").textContent = game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length} · ${game.pct}%`;
-  now.querySelector(".q").textContent = game.q;
+  renderRichText(now.querySelector(".q"), game.q);
   if (cur && cur.qn === game.qn) {
-    now.querySelector(".ans").textContent = `תשובה נכונה: ${LETTERS[cur.answer]} · ${game.opts[cur.answer]}`;
-    if (cur.note) now.querySelector(".note").textContent = "משפט לחשיפה: " + cur.note;
+    renderRichText(now.querySelector(".ans"), `תשובה נכונה: ${LETTERS[cur.answer]} · ${game.opts[cur.answer]}`);
+    if (cur.note) renderRichText(now.querySelector(".note"), "משפט לחשיפה: " + cur.note);
   }
 
   if (ph === "reading" || ph === "preparing") {

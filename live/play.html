@@ -7,6 +7,9 @@
 <title>האחוזון העליון · Integration Bee</title>
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="rich-text.css?v=20261220-math1">
+<script async src="../assets/vendor/katex/katex.min.js" onload="dispatchEvent(new Event('bee-math-ready'))"></script>
 <style>
 /* Phone: one full-screen state at a time. The background colour is the signal the hall sees. */
 body { min-height: 100%; display: flex; flex-direction: column; transition: background .35s, color .35s; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
@@ -52,6 +55,7 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 
 <script type="module">
 let cfgSeen = false;
+import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK } from "./db.js?v=20261218-direct1";
 import { presentationStage } from "./reveal-sequence.js?v=20261216-fast4";
 import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
@@ -59,7 +63,7 @@ const $ = id => document.getElementById(id);
 const main = $("main");
 if (MOCK) document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה</span>');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const screen = (cls, html) => { document.body.className = cls; main.innerHTML = html; };
+const screen = (cls, html) => { document.body.className = cls; main.innerHTML = html; main.querySelectorAll("[data-rich]").forEach(el => renderRichText(el, el.textContent)); };
 
 // keep the screen awake during the game, where the browser allows it
 let wake = null;
@@ -185,10 +189,11 @@ function render() {
       <div class="q" id="q"></div>
       <div class="opts" id="opts"></div>
       <p class="sub" id="state"></p>`);
-    $("q").textContent = (game.title ? game.title + " · " : "") + game.q;
+    renderRichText($("q"), (!game.q.includes("\\[") && game.title ? game.title + " · " : "") + game.q);
+    $("opts").classList.toggle("matrix-options", game.opts.some(hasMatrix));
     game.opts.forEach((o, i) => {
       const b = document.createElement("button"); b.type = "button";
-      b.innerHTML = `<span class="k">${LETTERS[i]}</span><span></span>`; b.lastChild.textContent = o;
+      b.innerHTML = `<span class="k">${LETTERS[i]}</span><span></span>`; renderRichText(b.lastChild, o);
       if (picked != null || sending || reading || settling || !game.acceptingAnswers) { b.disabled = true; if (picked === i) b.classList.add("picked"); }
       b.onclick = async () => {
         if (myChoice[qn] != null || pendingAnswers.has(roundKey) || game?.phase !== "question" || game.qn !== qn || !game.acceptingAnswers || db.now() >= game.openedAt + game.seconds * 1000) return;
@@ -220,7 +225,7 @@ function render() {
   }
 
   if (game.phase === "reveal") {
-    const right = `<p class="answer">התשובה הנכונה: ${LETTERS[game.answer]} · <span>${esc(game.opts[game.answer])}</span></p>` + (game.note ? `<p class="sub">${esc(game.note)}</p>` : "");
+    const right = `<p class="answer">התשובה הנכונה: ${LETTERS[game.answer]} · <span data-rich>${esc(game.opts[game.answer])}</span></p>` + (game.note ? `<p class="sub" data-rich>${esc(game.note)}</p>` : "");
     if (me.alive) return screen("lit", `<h1>צדקת!</h1><p>${game.final ? "הגעת לאחוזון העליון!" : "נשארת במשחק."}</p>${right}<p class="sub">${game.remaining} עדיין במשחק</p>`);
     if (me.outQ === game.qn) return screen("out", `<h1>נפסלת</h1>${right}<p class="sub">הגעת עד שאלת ה־${game.isReserve ? "חיזוק" : game.pct + "%"}. תודה ששיחקת!</p>`);
     return spectator(right);
