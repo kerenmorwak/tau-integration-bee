@@ -23,23 +23,30 @@ export function settle({ alive, answers, correct, openedAt, nOpts }) {
 
 /**
  * Winners, best first.
- * If someone survived: the survivors, fastest on this question first.
- * If no one survived: everyone who was still in when the question opened (they got furthest),
- * fastest on the previous question first; players with no time yet go last, in join order.
+ * Only correct answers on the finishing question qualify. Never fill vacant places
+ * with eliminated players. Equal millisecond times have a stable ID order.
  */
-export function rankWinners({ stay, alive, out = [] }) {
-  if (stay.length) return stay.slice().sort((a, b) => a.ms - b.ms).map(p => ({ id: p.id, name: p.name, ms: p.ms }));
-  // no one survived: if even the first question knocked everyone out, the fastest answer to it decides
-  const ans = new Map(out.map(p => [p.id, p.ansMs]));
-  const t = p => p.lastMs ?? ans.get(p.id) ?? Infinity;
-  return alive.slice().sort((a, b) => t(a) - t(b) || (a.joinedAt ?? 0) - (b.joinedAt ?? 0))
-    .map(p => ({ id: p.id, name: p.name, ms: Number.isFinite(t(p)) ? t(p) : null }));
+export function rankWinners({ stay = [] }) {
+  return stay.filter(p => Number.isFinite(p.ms)).slice()
+    .sort((a, b) => a.ms - b.ms || a.id.localeCompare(b.id))
+    .slice(0, 3).map(p => ({ id: p.id, name: p.name, ms: p.ms }));
+}
+
+// Player and game snapshots may arrive in either order. Do not treat stale
+// `alive: true` as a successful answer to a newly revealed question.
+export function roundOutcome(game, player, confirmedChoice) {
+  if (!player || !["reveal", "end"].includes(game?.phase)) return null;
+  if (player.outQ === game.qn) return false;
+  if (player.lastQ === game.qn) return true;
+  if (player.alive && Number.isInteger(confirmedChoice) && Number.isInteger(game.answer)) return confirmedChoice === game.answer;
+  return null;
 }
 
 export const LETTERS = ["א", "ב", "ג", "ד"];
+export const PLACES = ["מקום ראשון", "מקום שני", "מקום שלישי"];
 // One shared window for reading and answering, started when the question opens.
 export const QUESTION_SECONDS = 15;
-export const fmtSec = ms => ms == null ? "" : (ms / 1000).toFixed(1) + " שנ׳";
+export const fmtSec = ms => ms == null ? "" : (ms / 1000).toFixed(3) + " שנ׳";
 
 /** Default question set: examples only, replace them in the control panel. */
 export const SAMPLE_QUESTIONS = [

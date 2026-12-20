@@ -79,7 +79,7 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
         <div class="stat"><span id="sAnsLbl">ענו</span><b id="sAns"></b></div>
       </div>
       <div class="now" id="now"></div>
-      <p class="hint" id="timingHint">השאלה, התשובות והשעון נפתחים יחד: 15 שניות להקראה ולמענה. החשיפה אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
+      <p class="hint" id="timingHint">השאלה, התשובות והשעון נפתחים יחד. זמן המענה נקבע לכל שאלה בעורך למטה. החשיפה אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
       <div class="actions">
         <p class="question-status" id="questionStatus"></p>
         <button class="btn btn-honey main" id="mainBtn" type="button" aria-describedby="questionStatus">משחק חדש</button>
@@ -136,11 +136,11 @@ import "./wake.js?v=20261216-reset3";
 import { renderRichText } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261218-direct1";
 import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
-import { rankWinners, LETTERS, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261118-auto15";
-import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261218-direct1";
+import { rankWinners, LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261220-results1";
+import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261220-results1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261220-math2"); $("playLink").href = link("play.html", "v=20261220-math2");
+$("hostLink").href = link("host.html", "v=20261220-results1"); $("playLink").href = link("play.html", "v=20261220-results1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
@@ -214,7 +214,7 @@ function render() {
   revealBtn.textContent = "חשיפה עכשיו";
   $("revealHint").textContent = "מסיים את זמן המענה וחושף את התשובה לפני הזמן.";
   $("reserveBtn").hidden = !(ph === "reveal" && !game.final && (game.resIdx ?? 0) < R.length) && !(ph === "lobby" && false);
-  $("endBtn").hidden = !(ph === "reveal" && !game.final) && ph !== "question" && ph !== "reading";
+  $("endBtn").hidden = !(ph === "reveal" && !game.final);
   $("newBtn").hidden = !ph || ph === "end";
   $("newBtn").disabled = busy;
   $("reserveBtn").disabled = busy; $("endBtn").disabled = busy;
@@ -239,7 +239,7 @@ function render() {
 
   if (ph === "reading" || ph === "preparing") {
     // Compatibility for a question left in the old reading stage before this update.
-    main.textContent = `התחלת השעון · ${QUESTION_SECONDS} שנ׳`; main.disabled = busy; main.onclick = startClock;
+    main.textContent = `התחלת השעון · ${game.seconds ?? QUESTION_SECONDS} שנ׳`; main.disabled = busy; main.onclick = startClock;
     const m = document.createElement("div"); m.className = "meta"; m.textContent = "זהו סבב שנפתח בגרסה קודמת. לחצו לפתיחת המענה."; now.prepend(m);
     return;
   }
@@ -280,8 +280,8 @@ function render() {
 }
 
 function showWinners() {
-  const w = game.winners || [];
-  $("now").innerHTML = `<div class="meta">${w.length ? "הזוכים:" : "אין זוכים"}</div>` + w.map((x, i) => `<div>${i + 1}. <span></span> <span class="hint">${fmtSec(x.ms)}</span></div>`).join("");
+  const w = (game.winners || []).slice(0, 3);
+  $("now").innerHTML = `<div class="meta">${w.length ? "הזוכים:" : "אין זוכים"}</div>` + w.map((x, i) => `<div>${PLACES[i]} · <span></span> <span class="hint">${fmtSec(x.ms)}</span></div>`).join("");
   $("now").querySelectorAll("div > span:first-of-type").forEach((s, i) => (s.textContent = w[i].name));
 }
 
@@ -312,7 +312,7 @@ function openQ(useReserve) {
     const qn = (previous.qn ?? -1) + 1;
     const current = { qn, answer: q.answer, reserve: !!useReserve, note: q.note || "", pct: q.pct };
     const opened = await db.openQuestion(gameId, previous.qn, current, {
-      phase: "question", acceptingAnswers: true, qn, title: q.title || "", q: q.q, opts: q.opts, pct: q.pct ?? 0, seconds: QUESTION_SECONDS, openedAt: db.SERVER_TIME, revealedAt: null, note: null,
+      phase: "question", acceptingAnswers: true, qn, title: q.title || "", q: q.q, opts: q.opts, pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, openedAt: db.SERVER_TIME, revealedAt: null, note: null,
       isReserve: !!useReserve, ladderPos: useReserve ? previous.ladderPos : previous.mainIdx,
       mainIdx: useReserve ? previous.mainIdx : previous.mainIdx + 1, resIdx: useReserve ? previous.resIdx + 1 : previous.resIdx,
       aliveBefore: 0, answer: null, counts: null, remaining: null, eliminated: null, final: false, winners: null
@@ -341,7 +341,8 @@ $("revealBtn").onclick = () => {
   if (game?.phase === "question" || game?.phase === "settling") reveal();
 };
 const endNow = () => act(async () => {
-  const winners = rankWinners({ stay: [], alive: alive() }).slice(0, 5);
+  if (game?.phase !== "reveal") throw new Error("יש לחשוף את תוצאת השאלה לפני ההכרזה.");
+  const winners = rankWinners({ stay: alive().filter(p => p.lastQ === game.qn).map(p => ({ ...p, ms: p.lastMs })) });
   await db.patchGame(gid, { phase: "end", final: true, winners });
 });
 $("endBtn").onclick = () => {
@@ -370,7 +371,7 @@ const valid = q => q.q.trim() && q.opts.length >= 2 && q.opts.length <= 4 && q.o
 function cleanQuestion(q) {
   const entries = q.opts.map((o, i) => ({ text: (o || "").trim(), i })).filter(o => o.text);
   return { ...q, title: (q.title || "").trim(), note: (q.note || "").trim(), q: q.q.trim(), opts: entries.map(o => o.text), answer: entries.findIndex(o => o.i === q.answer),
-    seconds: QUESTION_SECONDS, pct: q.reserve ? 0 : Number(q.pct) };
+    seconds: q.seconds == null ? QUESTION_SECONDS : Number(q.seconds), pct: q.reserve ? 0 : Number(q.pct) };
 }
 function renderQuestions() {
   const box = $("qlist"); box.innerHTML = "";
@@ -382,7 +383,7 @@ function renderQuestions() {
     el.innerHTML = `
       <div class="qhead"><span class="num">${label}</span>
         <label>אחוז <input type="number" min="0" max="100" data-f="pct" ${q.reserve ? "disabled" : ""}></label>
-        <span class="hint">${QUESTION_SECONDS} שניות כולל הקראה</span>
+        <label>שניות למענה <input type="number" min="3" max="60" step="1" data-f="seconds" aria-label="שניות למענה"></label>
         <label><input type="checkbox" data-f="reserve"> שאלת חיזוק</label>
         <span class="tools"><button type="button" data-a="up" aria-label="למעלה">↑</button><button type="button" data-a="down" aria-label="למטה">↓</button><button type="button" data-a="del" aria-label="מחיקה">✕</button></span>
       </div>
@@ -391,6 +392,7 @@ function renderQuestions() {
       ${[0, 1, 2, 3].map(j => `<div class="optrow"><input type="radio" name="ans${i}" value="${j}" aria-label="תשובה נכונה ${LETTERS[j]}"><span class="k">${LETTERS[j]}</span><input type="text" data-o="${j}" placeholder="${j < 2 ? "אפשרות" : "אפשרות (לא חובה)"}"></div>`).join("")}
       <textarea data-f="note" rows="2" aria-label="משפט לחשיפה" placeholder="משפט לחשיפה (מופיע על המסך אחרי התשובה, לא חובה)"></textarea>`;
     el.querySelector('[data-f="pct"]').value = q.pct ?? "";
+    el.querySelector('[data-f="seconds"]').value = q.seconds ?? QUESTION_SECONDS;
     el.querySelector('[data-f="reserve"]').checked = !!q.reserve;
     el.querySelector('[data-f="q"]').value = q.q;
     el.querySelector('[data-f="note"]').value = q.note || "";
@@ -400,6 +402,7 @@ function renderQuestions() {
     el.addEventListener("input", e => {
       const t = e.target;
       if (t.dataset.f === "pct") q.pct = +t.value;
+      else if (t.dataset.f === "seconds") q.seconds = +t.value;
       else if (t.dataset.f === "q") q.q = t.value; else if (t.dataset.f === "note") q.note = t.value; else if (t.dataset.f === "title") q.title = t.value; else if (t.dataset.o != null) { q.opts[+t.dataset.o] = t.value; }
       else if (t.type === "radio") q.answer = +t.value;
       $("saveMsg").textContent = "יש שינויים שלא נשמרו"; $("saveMsg").className = "hint";
@@ -424,7 +427,7 @@ $("importFile").onchange = async e => {
     const imported = list.map(q => {
       if (!q || typeof q.q !== "string" || !Array.isArray(q.opts) || q.opts.length > 4 || q.opts.some(o => typeof o !== "string")
         || (q.title != null && typeof q.title !== "string") || (q.note != null && typeof q.note !== "string")) throw new Error("invalid question");
-      return cleanQuestion({ title: q.title || "", pct: q.pct ?? 0, seconds: QUESTION_SECONDS, q: q.q, opts: q.opts,
+      return cleanQuestion({ title: q.title || "", pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, q: q.q, opts: q.opts,
         answer: q.answer ?? 0, note: q.note || "", reserve: !!q.reserve });
     });
     if (imported.some(q => !valid(q))) throw new Error("invalid question");
@@ -438,7 +441,7 @@ $("addQ").onclick = () => { questions.push({ pct: 50, seconds: QUESTION_SECONDS,
 $("saveQ").onclick = async () => {
   const clean = questions.map(cleanQuestion);
   const bad = clean.findIndex(q => !valid(q));
-  if (bad >= 0) { $("saveMsg").textContent = `בשאלה ${bad + 1} חסר טקסט, או פחות משתי אפשרויות, או שהתשובה הנכונה ריקה.`; $("saveMsg").className = "err"; return; }
+  if (bad >= 0) { $("saveMsg").textContent = `בשאלה ${bad + 1} יש לבדוק את הטקסט, האפשרויות, התשובה הנכונה ואת משך הזמן (3 עד 60 שניות).`; $("saveMsg").className = "err"; return; }
   try { await db.saveQuestions(clean); questions = clean; renderQuestions(); $("saveMsg").textContent = "נשמר"; $("saveMsg").className = "saved"; }
   catch (e) { $("saveMsg").textContent = "השמירה נכשלה: " + (e.code || e.message); $("saveMsg").className = "err"; }
 };

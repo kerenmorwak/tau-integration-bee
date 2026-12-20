@@ -1,5 +1,5 @@
 // Organizer-side actions shared by the control panel and the projector screen.
-import { settle, rankWinners } from "./game.js?v=20261118-auto15";
+import { settle, rankWinners } from "./game.js?v=20261220-results1";
 
 // Presentation delay only; the server rejects any answer sent after the deadline, so a short wait is enough
 // for answers already in flight to land.
@@ -66,7 +66,7 @@ async function revealOnce(db, gid, qn) {
   if (!game.isReserve) passed[game.ladderPos] = r.stay.length;
   return db.finishReveal(gid, game.qn, updates, {
     phase: "reveal", answer: cur.answer, note: cur.note || null, counts: r.counts, remaining: r.stay.length, eliminated: r.out.length,
-    final, passed, winners: final ? rankWinners({ stay: r.stay, alive: before, out: r.out }).slice(0, 5) : null
+    final, passed, winners: final ? rankWinners({ stay: r.stay }) : null
   });
 }
 

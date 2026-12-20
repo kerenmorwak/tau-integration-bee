@@ -49,9 +49,16 @@ body { padding: 16px; overflow: hidden; }
 .lift { position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%); font-family: var(--f-display); color: var(--honey); font-size: 1.4rem; white-space: nowrap; }
 
 .winners { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(31,34,37,.82); }
-.winners .box { text-align: center; }
+.app.finished { grid-template-areas: "hall hall"; grid-template-rows: minmax(0, 1fr); }
+.app.finished > .top, .app.finished > .side { display: none; }
+.app.finished .count { display: none; }
+.winners .box { text-align: center; width: min(900px, 90%); }
+.winners .place-label { font-size: .65em; white-space: nowrap; }
+.winners .winner-name { flex: 1; overflow-wrap: anywhere; }
+.winners li:nth-child(2) { border-color: #c4cbd1; }
+.winners li:nth-child(3) { border-color: #c79568; }
 .winners h2 { font-family: var(--f-display); font-weight: 400; color: var(--honey); font-size: clamp(2rem, 4vw, 3.4rem); margin: 0 0 18px; }
-.winners ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; width: min(420px, 85vw); }
+.winners ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; width: 100%; }
 .winners li { display: flex; justify-content: space-between; align-items: baseline; gap: 30px; background: var(--slate-2); border: 2px solid var(--line); border-radius: 10px; padding: 10px 24px; font-size: 1.5rem; font-weight: 700; }
 .winners li:first-child { background: var(--honey); color: var(--slate); border-color: var(--honey); font-size: 2.3rem; }
 .winners li i { font-style: normal; font-family: var(--f-latin); letter-spacing: .03em; opacity: .8; }
@@ -190,8 +197,8 @@ import "./wake.js?v=20261216-reset3";
 import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261218-direct1";
 import { Hall } from "./hall.js?v=20261216-fast4";
-import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
-import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261218-direct1";
+import { LETTERS, PLACES, fmtSec } from "./game.js?v=20261220-results1";
+import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261220-results1";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 // Sound is optional: even a missing module must not block the game imports.
 let sound = null, soundLoading = false, soundRequest = 0;
@@ -290,7 +297,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261220-math2"), location.href).href;
+  const url = new URL(link("play.html", "v=20261220-results1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -376,6 +383,7 @@ function render() {
   const ak = ["question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
   if (ak !== autoKey) { autoCancel(); autoKey = ak; autoCancel = ak ? autoReveal(db, gid, game, console.error, { delay: BACKUP_DELAY_MS }) : () => {}; }
   const phase = game?.phase || "none";
+  $("app").classList.toggle("finished", phase === "end");
   const key = gid + ":" + phase + ":" + (game?.qn ?? "");
   const changed = key !== lastPhaseKey; lastPhaseKey = key;
   if (sequence.key && (sequence.key !== roundKey() || ["none", "lobby", "preparing", "reading", "end"].includes(phase))) {
@@ -409,14 +417,14 @@ function render() {
   $("qnote").hidden = !showNote; if (showNote) renderRichText($("qnote"), game.note);
   if (phase === "reveal" && resultsVisible()) {
     const out = game.eliminated ?? 0, rem = game.remaining ?? 0;
-    banner(rem === 0 ? `כולם נפסלו!<small>זוכה מי שהגיע הכי רחוק</small>` : `${rem} ענו נכון<small>${out === 0 ? "כולם ממשיכים!" : out + " נפסלו"}</small>`);
+    banner(rem === 0 ? `הסבב הסתיים<small>לא היו תשובות נכונות בשאלת הסיום</small>` : `${rem} ענו נכון<small>${out === 0 ? "כולם ממשיכים!" : out + " נפסלו"}</small>`);
   }
   if (phase === "end") {
     banner("");
-    const w = game.winners || [];
-    $("winTitle").textContent = w.length ? (game.remaining > 0 && game.final ? "הגיעו לאחוזון העליון" : "הזוכים") : "אין זוכים";
+    const w = (game.winners || []).slice(0, 3);
+    $("winTitle").textContent = w.length ? "הזוכים" : "אין זוכים בסבב הזה";
     $("winList").innerHTML = "";
-    w.slice(0, 5).forEach(x => { const li = document.createElement("li"); li.innerHTML = `<span></span><i></i>`; li.firstChild.textContent = x.name; li.lastChild.textContent = fmtSec(x.ms); $("winList").appendChild(li); });
+    w.forEach((x, i) => { const li = document.createElement("li"); li.innerHTML = `<b class="place-label">${PLACES[i]}</b><span class="winner-name"></span><i></i>`; li.querySelector(".winner-name").textContent = x.name; li.lastChild.textContent = fmtSec(x.ms); $("winList").appendChild(li); });
   }
 }
 </script>

@@ -44,6 +44,10 @@ input[type=text]:focus { border-color: var(--honey); outline: none; }
 .clock { font-family: var(--f-latin); font-size: 2.6rem; line-height: 1; color: var(--honey); direction: ltr; }
 .clock.low { color: #ff9d7a; }
 .answer { font-weight: 700; font-size: 1.2rem; }
+.podium { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
+.podium li { border: 2px solid currentColor; border-radius: 12px; padding: 14px; display: grid; gap: 4px; }
+.podium b { font-size: 1.3rem; }
+.podium .time { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
 .place { font-family: var(--f-latin); font-size: 5rem; line-height: 1; direction: ltr; }
 .connection { margin: 8px 0; padding: 10px; border: 1px solid var(--out); border-radius: 8px; color: #ffb49f; text-align: center; }
 </style>
@@ -58,12 +62,18 @@ let cfgSeen = false;
 import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK } from "./db.js?v=20261218-direct1";
 import { presentationStage } from "./reveal-sequence.js?v=20261216-fast4";
-import { LETTERS, fmtSec } from "./game.js?v=20261118-auto15";
+import { LETTERS, PLACES, fmtSec, roundOutcome } from "./game.js?v=20261220-results1";
 const $ = id => document.getElementById(id);
 const main = $("main");
 if (MOCK) document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה</span>');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const screen = (cls, html) => { document.body.className = cls; main.innerHTML = html; main.querySelectorAll("[data-rich]").forEach(el => renderRichText(el, el.textContent)); };
+let lastScreenKey = "";
+const screen = (cls, html) => {
+  document.body.className = cls; main.innerHTML = html;
+  main.querySelectorAll("[data-rich]").forEach(el => renderRichText(el, el.textContent));
+  const screenKey = [gid, game?.qn, game?.phase, cls].join(":");
+  if (screenKey !== lastScreenKey) { lastScreenKey = screenKey; requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" })); }
+};
 
 // keep the screen awake during the game, where the browser allows it
 let wake = null;
@@ -137,7 +147,7 @@ function render() {
   if (presentation.nextAt) presentationTimer = setTimeout(() => { lastKey = ""; render(); }, Math.max(0, presentation.nextAt - db.now()) + 10);
   // Rebuild the answer buttons only when something on them changes, so a snapshot cannot swallow a tap.
   const rk = `${gid}:${game.qn}`;
-  const key = [game.phase, game.qn, me?.alive, me?.seat, !!me, presentation.stage, game.acceptingAnswers, game.openedAt, myChoice[game.qn], pendingAnswers.has(rk)].join("|");
+  const key = [game.phase, game.qn, me?.alive, me?.lastQ, me?.outQ, me?.seat, !!me, game.answer, game.revealedAt, presentation.stage, game.acceptingAnswers, game.openedAt, myChoice[game.qn], pendingAnswers.has(rk)].join("|");
   if (key === lastKey) return;
   clearInterval(tick);
   lastKey = key;
@@ -169,6 +179,7 @@ function render() {
   }
 
   const activeThisRound = me.alive || me.outQ === game.qn;
+  const outcome = roundOutcome(game, me, myChoice[game.qn]);
   if (presentation.stage === "scan") {
     if (!activeThisRound) return spectator();
     document.body.style.setProperty("--pulse-offset", `${-((db.now() - (presentation.startAt || db.now())) % 1150)}ms`);
@@ -176,7 +187,8 @@ function render() {
   }
   if (presentation.stage === "cut") {
     if (!activeThisRound) return spectator();
-    return screen(me.alive ? "lit" : "out", `<h1>${me.alive ? "האור שלך עדיין דולק" : "אז לא נורא"}</h1><p class="sub">${me.alive ? "ממשיכים לשחק!" : "מיד התוצאות"}</p>`);
+    if (outcome == null) return screen("", `<h1 role="status">התוצאה מתעדכנת</h1><p class="sub">מיד יופיע אם עברת לשלב הבא.</p>`);
+    return screen(outcome ? "lit" : "out", `<h1 role="status">${outcome ? "ממשיכים במשחק" : "אז לא נורא"}</h1><p>${outcome ? "ענית נכון!" : "לא עברת לשלב הבא."}</p>`);
   }
 
   if (["preparing", "question", "reading", "settling"].includes(game.phase)) {
@@ -226,21 +238,22 @@ function render() {
 
   if (game.phase === "reveal") {
     const right = `<p class="answer">התשובה הנכונה: ${LETTERS[game.answer]} · <span data-rich>${esc(game.opts[game.answer])}</span></p>` + (game.note ? `<p class="sub" data-rich>${esc(game.note)}</p>` : "");
-    if (me.alive) return screen("lit", `<h1>צדקת!</h1><p>${game.final ? "הגעת לאחוזון העליון!" : "נשארת במשחק."}</p>${right}<p class="sub">${game.remaining} עדיין במשחק</p>`);
-    if (me.outQ === game.qn) return screen("out", `<h1>נפסלת</h1>${right}<p class="sub">הגעת עד שאלת ה־${game.isReserve ? "חיזוק" : game.pct + "%"}. תודה ששיחקת!</p>`);
+    if (outcome === true) return screen("lit", `<h1 role="status">ממשיכים במשחק</h1><p>${game.final ? "ענית נכון על שאלת הסיום! מיד ההכרזה על הזוכים." : "ענית נכון ועברת לשלב הבא."}</p>${right}<p class="sub">${game.remaining} עדיין במשחק</p>`);
+    if (outcome === false) return screen("out", `<h1 role="status">אז לא נורא</h1><p>לא עברת לשלב הבא. אפשר להמשיך לצפות במשחק.</p>${right}`);
+    if (activeThisRound) return screen("", `<h1 role="status">התוצאה מתעדכנת</h1><p class="sub">מיד יופיע אם עברת לשלב הבא.</p>`);
     return spectator(right);
   }
 
   if (game.phase === "end") {
-    const w = game.winners || [], i = w.findIndex(x => x.id === uid);
-    if (i === 0) return screen("lit", `<div class="place">#1</div><h1>ניצחת!</h1><p>גשו לבמה לקבל את הפרס.</p>`);
-    if (i > 0 && i < 5) return screen("lit", `<div class="place">#${i + 1}</div><h1>כמעט!</h1><p>הגעת למקום ה־${i + 1}.</p>`);
-    return screen("", `<h1>${w[0] ? "הזוכה: " + esc(w[0].name) : "המשחק הסתיים"}</h1><p class="sub">תודה ששיחקת! חוזרים לגמר.</p>`);
+    const w = (game.winners || []).slice(0, 3), i = w.findIndex(x => x.id === uid);
+    const personal = i >= 0 ? `הגעת ל${PLACES[i]}!` : outcome === false || !me.alive ? "אז לא נורא. תודה ששיחקת!" : "תודה ששיחקת!";
+    const rows = w.map((x, j) => `<li><b>${PLACES[j]}</b><span>${esc(x.name)}</span><span class="time">${fmtSec(x.ms)}</span></li>`).join("");
+    return screen(i >= 0 ? "lit" : me.alive ? "" : "out", `<h1>${w.length ? "הזוכים" : "אין זוכים בסבב הזה"}</h1><p role="status">${personal}</p><ol class="podium" aria-label="דירוג הזוכים">${rows}</ol>`);
   }
 }
 
 function spectator(extra = "") {
-  screen("", `<h1>את/ה צופה</h1><p class="sub">${game.phase === "question" ? "השאלה על המסך הגדול." : ""}</p>${extra}`);
+  screen(me?.alive === false ? "out" : "", `<h1>${me?.alive === false ? "אז לא נורא" : "את/ה צופה"}</h1><p>${me?.alive === false ? "סיימת את הסבב. אפשר להמשיך לצפות במשחק." : "השאלה על המסך הגדול."}</p>${extra}`);
 }
 function countdown() {
   const c = $("clock"); if (!c || !game.openedAt) return;
