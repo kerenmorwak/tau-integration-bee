@@ -19,7 +19,7 @@
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/css/fonts.css">
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
-<link rel="stylesheet" href="assets/css/style.css?v=20261221-trivia">
+<link rel="stylesheet" href="assets/css/style.css?v=20261221-color">
 </head>
 <body>
 
@@ -53,7 +53,7 @@
           <a class="btn btn-honey" href="#register">פרטים והרשמה</a>
           <a class="btn btn-ghost" href="archive-2026.html">למאגר האינטגרלים</a>
         </div>
-        <a class="hero-trivia" href="#trivia">גם הקהל משחק: חידון ״האחוזון העליון״ ופרסים</a>
+        <a class="hero-trivia" href="#trivia">גם הקהל משחק! חידון ״האחוזון העליון״ ופרסים <span aria-hidden="true">↙</span></a>
       </div>
       <div class="chalk-problem">
         <div class="eq" data-tex="\int_0^{\pi}\cos^2\!\left(\tfrac{\pi}{2}\cos^2\!\left(\tfrac{\pi}{2}\cos^2 x\right)\right)dx"></div>
@@ -81,17 +81,37 @@
     <div class="wrap">
       <div class="trivia-panel">
         <div class="trivia-copy">
-          <p class="trivia-kicker">במהלך אירוע הגמר · כולם מוזמנים להשתתף</p>
+          <p class="trivia-kicker">תחרות הקהל · במהלך אירוע הגמר</p>
           <h2 id="trivia-title">האחוזון העליון</h2>
-          <p class="trivia-lead">חידון טריוויה קליל והיתולי, בלי לפתור אינטגרלים.</p>
-          <p>בנוסף לגמר תחרות האינטגרלים, יתקיים במהלך האירוע חידון בפורמט ״האחוזון העליון״. כולם יכולים להשתתף, לענות מהטלפון ולהתחרות על שוברים.</p>
-          <p class="trivia-when"><strong>יום רביעי, <bdi dir="ltr">30.12.2026</bdi> · אולם לב</strong><br>התכנסות, פיצות ושתייה מ־<bdi dir="ltr">17:00</bdi>. אירוע הגמר מתחיל ב־<bdi dir="ltr">17:30</bdi>.</p>
-          <p class="trivia-join">ההצטרפות לחידון תיפתח במהלך האירוע באמצעות סריקת קוד מהמסך.</p>
+          <p class="trivia-invite"><span>כל הקהל משחק!</span></p>
+          <p class="trivia-lead">טריוויה קלילה והיתולית.<br>בלי לפתור אינטגרלים.</p>
+          <p class="trivia-description">במהלך גמר תחרות האינטגרלים, גם אתם נכנסים למשחק! חידון בפורמט ״האחוזון העליון״, פתוח לכולם: עונים מהטלפון, מתחרים יחד עם כל האולם ויכולים לזכות בפרסים.</p>
+          <p class="trivia-join">סורקים את הקוד שיופיע על המסך באולם, ומצטרפים.</p>
         </div>
-        <div class="trivia-prize" aria-label="שוברים לזוכים בשווי של עד 600 שקלים">
-          <span>שוברים לזוכים</span>
-          <strong><span class="trivia-up-to">עד</span> <bdi dir="rtl">600 <span class="trivia-currency">₪</span></bdi></strong>
-          <p>מצטרפים מהטלפון.<br>משחקים יחד באולם.</p>
+        <div class="trivia-spotlight">
+          <svg class="trivia-curve" viewBox="0 0 320 110" aria-hidden="true" focusable="false">
+            <path d="M233 84 Q255 95 300 97 L233 97Z" fill="#ffd000"/>
+            <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 97 C62 97 76 88 96 60 C114 34 122 11 152 11 C188 11 191 43 217 69 C237 88 256 97 303 97 M293 89 L305 97 L294 104"/>
+              <path d="M152 17V96" stroke-dasharray="6 7" stroke-width="2"/>
+              <path d="M274 32 Q249 36 242 63 M239 51 L241 64 L254 59"/>
+            </g>
+            <text x="271" y="24" font-size="30" font-weight="900" font-family="Arial,sans-serif">1%</text>
+          </svg>
+          <div class="trivia-prize" aria-label="שוברים לזוכים בשווי של עד 600 שקלים">
+            <svg class="trivia-crown" viewBox="0 0 100 62" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18 L25 51 L76 51 L88 18 L65 34 L50 9 L34 34 Z M25 58H76"/><circle cx="12" cy="15" r="5" fill="#ffd000"/><circle cx="50" cy="7" r="5" fill="#ffd000"/><circle cx="90" cy="15" r="5" fill="#ffd000"/></g></svg>
+            <span>שוברים לזוכים בשווי</span>
+            <strong><span class="trivia-up-to">עד</span> <bdi dir="rtl">600 <span class="trivia-currency">₪</span></bdi></strong>
+            <p>אולי זה הערב שלכם?</p>
+          </div>
+          <p class="trivia-phone"><span>תביאו טלפונים טעונים!</span></p>
+        </div>
+        <div class="trivia-event">
+          <p class="trivia-date"><bdi dir="ltr">30.12.2026</bdi><span>יום רביעי<br>אולם לב</span></p>
+          <div class="trivia-when">
+            <p><bdi dir="ltr">17:00</bdi><span>התכנסות, פיצות ושתייה</span></p>
+            <p><bdi dir="ltr">17:30</bdi><span>מתחילים את אירוע הגמר!</span></p>
+          </div>
         </div>
       </div>
     </div>
