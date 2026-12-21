@@ -177,6 +177,7 @@ p { margin: 0 0 1em; }
 .trivia-invite { margin: 12px 0 24px; font-family: var(--f-display); font-size: clamp(1.65rem, 3vw, 2.2rem); }
 .trivia-invite span { display: inline-block; padding: 5px 16px 9px; background: var(--quiz-blue); color: white; transform: rotate(1.5deg); }
 .trivia-lead { font-size: clamp(1.25rem, 2.2vw, 1.5rem); line-height: 1.45; font-weight: 800; margin: 0 0 14px; }
+.trivia-lead small { display: block; font-size: .8em; font-weight: 400; }
 .trivia-description { color: #383840; font-size: 1.12rem; line-height: 1.65; margin-bottom: 16px; max-width: 52ch; }
 .trivia-copy .trivia-join { font-size: 1rem; color: #484850; margin: 0; }
 .trivia-spotlight { text-align: center; min-width: 0; }
