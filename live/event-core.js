@@ -1,5 +1,12 @@
 // Presentation navigation retains the original deck's links and reserve pool.
-export const MAIN = ['cover','thanks','structure','rules','group_a','a_q1','a_q2','a_q3','group_b','b_q1','b_q2','b_q3','group_c','c_q1','c_q2','c_q3','semi_intro','semi_q1','audience','duel_intro','duel_q1','duel_q2','duel_q3','awards'];
+export const MAIN = ['cover','thanks','structure','rules','group_a','a_q1','a_q2','a_q3','group_b','b_q1','b_q2','b_q3','group_c','c_q1','c_q2','c_q3','audience','semi_intro','semi_q1','duel_intro','duel_q1','duel_q2','duel_q3','awards'];
+// Keep earlier private deck files usable with the updated event order.
+export function continuationTarget(page, target) {
+  if ((page==='c_q3'||page==='tie_menu_c'||/^tie_c_[1-4]$/.test(page)) && target==='semi_intro') return 'audience';
+  if ((page==='semi_q1'||page==='tie_menu_semi'||/^tie_semi_[1-4]$/.test(page)) && target==='audience') return 'duel_intro';
+  if (page==='audience'&&target==='duel_intro') return 'semi_intro';
+  return target;
+}
 export const RESERVES = [5,4,6,10];
 export const isMenu = k => k.startsWith('tie_menu_');
 export const isReserve = k => k.startsWith('tie_') && !isMenu(k);
@@ -26,7 +33,7 @@ export class DeckRun {
   go(k) { if (Object.hasOwn(this.slides,k)) this.page=k; return this.page; }
   next() {
     const i=MAIN.indexOf(this.page);
-    return this.go(i>=0 ? MAIN[Math.min(i+1,MAIN.length-1)] : this.slides[this.page].links.find(l=>MAIN.includes(l.target))?.target);
+    return this.go(i>=0 ? MAIN[Math.min(i+1,MAIN.length-1)] : continuationTarget(this.page,this.slides[this.page].links.find(l=>MAIN.includes(l.target))?.target));
   }
   previous() {
     if(isReserve(this.page)) return this.go(this.slides[this.page].links.find(l=>isMenu(l.target||''))?.target);

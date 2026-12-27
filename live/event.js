@@ -1,5 +1,5 @@
 import db,{MOCK} from './db.js?v=20261227-reading1';
-import {MAIN,RESERVES,isMenu,isReserve,secondsFor,validateDeck,DeckRun,SlideClock} from './event-core.js?v=20261227-event1';
+import {MAIN,RESERVES,isMenu,isReserve,secondsFor,validateDeck,DeckRun,SlideClock,continuationTarget} from './event-core.js?v=20261227-order1';
 import './wake.js?v=20261216-reset3';
 const $=id=>document.getElementById(id),clock=new SlideClock(),storageKey='tau.integration.final.2026.run.v2'+(MOCK?'.mock':'');
 let deck,run,store,gameMode=false,resumeTimer=false,framesReady=false,bridge=null,toolsTimeout,confirmAction,admin=false;
@@ -13,6 +13,10 @@ function show(){
   const key=run.page,p=deck.slides[key];saveRun();$('slide').src=p.src;$('slide').alt=p.title;$('stage').dataset.slide=key;$('actions').replaceChildren();
   clock.start(secondsFor(key));$('clock').hidden=!secondsFor(key);paintClock();
   $('prev').disabled=key==='cover';$('next').disabled=key==='awards';$('jump').value=key;
+  if(key==='audience'){
+    mask([45,465,855,493]);
+    const kicker=document.createElement('div');kicker.className='audience-kicker';kicker.textContent='משחק הקהל';place(kicker,[45,466,850,491]);
+  }
   if(deck.rosters[key]){
     mask([45,65,855,105]);
     const names=document.createElement('div');names.className='roster';
@@ -28,7 +32,12 @@ function show(){
     if(run.used.size===RESERVES.length&&isMenu(l.target||'')){mask(l.rect);continue;}
     const b=document.createElement('button');b.className='link';b.setAttribute('aria-label',l.label);
     if(l.url){if(key!=='audience')continue;b.classList.add('audience-launch');b.textContent='למשחק הקהל';b.onclick=()=>switchGame(true);}
-    else b.onclick=()=>{run.go(l.target);show();};place(b,l.rect);
+    else {
+      const target=continuationTarget(key,l.target);
+      if(key==='audience'&&target==='semi_intro'){mask(l.rect);b.classList.add('audience-next');b.textContent='לשלב השלישייה';b.setAttribute('aria-label',b.textContent);}
+      b.onclick=()=>{run.go(target);show();};
+    }
+    place(b,l.rect);
   }
   revealTools();
 }
