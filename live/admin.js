@@ -1,5 +1,5 @@
 // Organizer-side actions shared by the control panel and the projector screen.
-import { settle, rankWinners } from "./game.js?v=20261220-results1";
+import { settle, rankWinners } from "./game.js?v=20261227-winners1";
 
 // Presentation delay only; the server rejects any answer sent after the deadline, so a short wait is enough
 // for answers already in flight to land.
@@ -66,8 +66,26 @@ async function revealOnce(db, gid, qn) {
   if (!game.isReserve) passed[game.ladderPos] = r.stay.length;
   return db.finishReveal(gid, game.qn, updates, {
     phase: "reveal", answer: cur.answer, note: cur.note || null, counts: r.counts, remaining: r.stay.length, eliminated: r.out.length,
-    final, passed, winners: final ? rankWinners({ stay: r.stay }) : null
+    final, passed, winners: final ? rankWinners(r) : null
   });
+}
+
+/** Announce a settled result, including games completed before the fallback ranking existed. */
+export async function announceWinners(db, gid, game) {
+  if (!["reveal", "end"].includes(game?.phase)) throw new Error("יש לחשוף את תוצאת השאלה לפני ההכרזה.");
+  let winners = game.winners;
+  if (!winners?.length) {
+    const [roster, answers] = await Promise.all([db.getPlayers(gid), db.getAnswers(gid, game.qn)]);
+    const byUid = new Map(answers.map(a => [a.uid, a]));
+    winners = rankWinners({
+      stay: roster.filter(p => p.alive && p.lastQ === game.qn).map(p => ({ ...p, ms: p.lastMs })),
+      out: roster.filter(p => p.outQ === game.qn).map(p => {
+        const answer = byUid.get(p.id);
+        return { ...p, ansMs: answer && Number.isFinite(game.openedAt) ? Math.max(0, answer.at - game.openedAt) : null };
+      })
+    });
+  }
+  await db.patchGame(gid, { phase: "end", final: true, winners });
 }
 
 /** Reveal when every active player has answered, or after the deadline and grace period. */

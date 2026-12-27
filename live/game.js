@@ -23,11 +23,21 @@ export function settle({ alive, answers, correct, openedAt, nOpts }) {
 
 /**
  * Winners, best first.
- * Only correct answers on the finishing question qualify. Never fill vacant places
- * with eliminated players. Equal millisecond times have a stable ID order.
+ * Correct finishers qualify first, without filling vacant places from earlier rounds.
+ * If everyone is eliminated, use the furthest last correct round and its answer times.
+ * On a first-question wipeout, use submitted answer times instead. No answer means no time.
+ * Equal millisecond times have a stable ID order.
  */
-export function rankWinners({ stay = [] }) {
-  return stay.filter(p => Number.isFinite(p.ms)).slice()
+export function rankWinners({ stay = [], out = [] }) {
+  let candidates = stay;
+  if (!stay.length) {
+    const solved = out.filter(p => Number.isInteger(p.lastQ) && p.lastQ >= 0 && Number.isFinite(p.lastMs));
+    const furthest = solved.reduce((q, p) => Math.max(q, p.lastQ), -1);
+    candidates = solved.length
+      ? solved.filter(p => p.lastQ === furthest).map(p => ({ ...p, ms: p.lastMs }))
+      : out.map(p => ({ ...p, ms: p.ansMs }));
+  }
+  return candidates.filter(p => Number.isFinite(p.ms)).slice()
     .sort((a, b) => a.ms - b.ms || a.id.localeCompare(b.id))
     .slice(0, 3).map(p => ({ id: p.id, name: p.name, ms: p.ms }));
 }
@@ -44,7 +54,7 @@ export function roundOutcome(game, player, confirmedChoice) {
 
 export const LETTERS = ["א", "ב", "ג", "ד"];
 export const PLACES = ["מקום ראשון", "מקום שני", "מקום שלישי"];
-// One shared window for reading and answering, started when the question opens.
+// Answering window, started by the organizer after reading the question.
 export const QUESTION_SECONDS = 15;
 export const fmtSec = ms => ms == null ? "" : (ms / 1000).toFixed(3) + " שנ׳";
 

@@ -136,11 +136,11 @@ import "./wake.js?v=20261216-reset3";
 import { renderRichText } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261227-reading1";
 import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
-import { rankWinners, LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261220-results1";
-import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261220-results1";
+import { LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261227-winners1";
+import { revealNow, autoReveal, assignMissingSeats, announceWinners } from "./admin.js?v=20261227-winners1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261227-reading1"); $("playLink").href = link("play.html", "v=20261227-reading1");
+$("hostLink").href = link("host.html", "v=20261227-winners1"); $("playLink").href = link("play.html", "v=20261227-winners1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
@@ -221,7 +221,14 @@ function render() {
   clearInterval(tick);
   const now = $("now"); now.innerHTML = "";
 
-  if (!ph || ph === "end") { main.textContent = "משחק חדש (פתיחת ההצטרפות)"; main.disabled = busy; main.onclick = newGame; if (ph === "end") showWinners(); return; }
+  if (!ph || ph === "end") {
+    const recover = ph === "end" && !game.winners?.length && players.some(p => p.outQ === game.qn);
+    main.textContent = recover ? "הכרזה על הזוכים" : "משחק חדש (פתיחת ההצטרפות)";
+    main.disabled = busy; main.onclick = recover ? endNow : newGame;
+    if (recover) $("newBtn").hidden = false;
+    if (ph === "end") showWinners();
+    return;
+  }
   if (ph === "lobby") {
     main.textContent = nextMain ? `שאלה ראשונה · ${nextMain.pct}%` : "אין שאלות במשחק";
     main.disabled = !nextMain || busy || players.length === 0; main.onclick = () => openQ(false);
@@ -273,7 +280,7 @@ function render() {
     }
     const r = document.createElement("div"); r.className = "meta";
     r.textContent = `${game.eliminated} נפסלו · ${game.remaining} ממשיכים`; now.appendChild(r);
-    if (game.final) { main.textContent = "הכרזה על הזוכים"; main.disabled = busy; main.onclick = () => act(() => db.patchGame(gid, { phase: "end" })); }
+    if (game.final) { main.textContent = "הכרזה על הזוכים"; main.disabled = busy; main.onclick = endNow; }
     else { main.textContent = nextMain ? `השאלה הבאה · ${nextMain.pct}%` : "הכרזה על הזוכים"; main.disabled = busy; main.onclick = () => nextMain ? openQ(false) : endNow(); }
   }
 }
@@ -340,11 +347,7 @@ const reveal = () => act(() => revealNow(db, gid, game.qn));
 $("revealBtn").onclick = () => {
   if (game?.phase === "question" || game?.phase === "settling") reveal();
 };
-const endNow = () => act(async () => {
-  if (game?.phase !== "reveal") throw new Error("יש לחשוף את תוצאת השאלה לפני ההכרזה.");
-  const winners = rankWinners({ stay: alive().filter(p => p.lastQ === game.qn).map(p => ({ ...p, ms: p.lastMs })) });
-  await db.patchGame(gid, { phase: "end", final: true, winners });
-});
+const endNow = () => act(() => announceWinners(db, gid, game));
 $("endBtn").onclick = () => {
   if ($("endBtn").dataset.confirm) { delete $("endBtn").dataset.confirm; $("endBtn").textContent = "סיום עכשיו והכרזה"; endNow(); return; }
   $("endBtn").dataset.confirm = 1; $("endBtn").textContent = "ללחוץ שוב לאישור";

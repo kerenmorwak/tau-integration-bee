@@ -284,8 +284,8 @@ import "./wake.js?v=20261216-reset3";
 import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
 import db, { MOCK, link } from "./db.js?v=20261227-reading1";
 import { Hall } from "./hall.js?v=20261216-fast4";
-import { LETTERS, PLACES, fmtSec } from "./game.js?v=20261220-results1";
-import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261220-results1";
+import { LETTERS, PLACES, fmtSec } from "./game.js?v=20261227-winners1";
+import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261227-winners1";
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 // Sound is optional: even a missing module must not block the game imports.
 let sound = null, soundLoading = false, soundRequest = 0;
@@ -385,7 +385,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261227-reading1"), location.href).href;
+  const url = new URL(link("play.html", "v=20261227-winners1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
