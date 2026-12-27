@@ -47,7 +47,8 @@ function switchGame(on){
   gameMode=on;$('presentation').hidden=on;$('tools').hidden=on;$('gameView').hidden=!on;notifyVisibility();
   (on?$('backDeck'):$('next')).focus();paintClock();revealTools();
 }
-async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{if(gameMode)$('gameError').textContent='אפשר להגדיל דרך תפריט הדפדפן.';}}
+async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{const message='לחצו שוב במסך הפעיל, או הגדילו דרך תפריט הדפדפן.';if(gameMode)$('gameError').textContent=message;else{$('savedStatus').textContent=message;$('helpDialog').showModal();}}}
+addEventListener('fullscreenchange',()=>{for(const id of ['full','gameFull'])$(id).textContent=document.fullscreenElement?'יציאה ממסך מלא · F':'מסך מלא · F';});
 function confirm(text,fn){confirmAction=fn;$('confirmText').textContent=text;$('confirmDialog').showModal();}
 $('confirmYes').onclick=()=>{$('confirmDialog').close();confirmAction?.();confirmAction=null;};$('confirmNo').onclick=()=>{$('confirmDialog').close();confirmAction=null;};
 function sendCommand(command){
@@ -97,7 +98,7 @@ async function install(d){
   const images=Object.values(d.slides).map(s=>{const img=new Image();img.src=s.src;return img;});
   await Promise.all(images.map(img=>img.decode()));imageCache=images;deck=d;run=new DeckRun(deck.slides,storedRun());
   $('jump').replaceChildren();for(const k of MAIN){const o=document.createElement('option');o.value=k;o.textContent=deck.slides[k].title+' · '+(MAIN.indexOf(k)+1);$('jump').append(o);}
-  $('setup').hidden=true;$('presentation').hidden=false;$('tools').hidden=false;show();
+  $('setup').hidden=true;$('presentation').hidden=false;$('tools').hidden=false;show();initFrames();
 }
 async function importDeck(text){
   if(!admin)throw new Error('צריך להתחבר כמארגנת.');
