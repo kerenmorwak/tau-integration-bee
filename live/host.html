@@ -289,6 +289,24 @@ import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20
 import { RevealSequence, SWEEP_MS, revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 // Sound is optional: even a missing module must not block the game imports.
 let sound = null, soundLoading = false, soundRequest = 0;
+const eventEmbedded = new URLSearchParams(location.search).get("embed") === "event" && parent !== window;
+let eventVisible = !eventEmbedded;
+if (eventEmbedded) {
+  addEventListener("message", e => {
+    if (e.source !== parent || e.origin !== location.origin || e.data?.type !== "tau-event-visibility") return;
+    eventVisible = !!e.data.visible;
+    if (!eventVisible) { try { sound?.stop(); } catch {} }
+    else cue();
+  });
+  addEventListener("keydown", e => {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,select")) return;
+    if ((e.key === " " || e.key === "Enter") && e.target.closest("button,a")) return;
+    if (["KeyG", "KeyF"].includes(e.code) || ["Escape", " ", "Enter", "ArrowRight", "PageDown"].includes(e.key)) {
+      e.preventDefault(); parent.postMessage({type:"tau-event-key",key:e.key,code:e.code},location.origin);
+    }
+  });
+  parent.postMessage({type:"tau-event-host-ready"},location.origin);
+}
 function disableSound(failed = false) {
   soundRequest++; soundLoading = false;
   try { sound?.disable(); } catch {}
@@ -296,7 +314,7 @@ function disableSound(failed = false) {
   $("soundBtn").setAttribute("aria-pressed", "false");
 }
 function playSound(method, ...args) {
-  if (!sound?.on) return;
+  if (!sound?.on || (eventEmbedded && !eventVisible)) return;
   try { sound[method](...args); } catch { disableSound(true); }
 }
 function soundDeadline(promise) {
@@ -375,6 +393,7 @@ $("soundBtn").onclick = async () => {
 };
 $("vol").oninput = e => playSound("setVolume", +e.target.value);
 $("fullBtn").onclick = async () => {
+  if (eventEmbedded) { parent.postMessage({type:"tau-event-fullscreen"},location.origin); return; }
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
