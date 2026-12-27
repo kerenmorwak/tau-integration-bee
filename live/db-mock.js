@@ -73,11 +73,12 @@ export async function newGame(base, state) {
 }
 export async function patchGame(gid, patch) { const s = read(); Object.assign(s.games[gid].data, stamp(patch)); write(s); }
 export async function openQuestion(gid, expectedQn, current, patch) {
+  const reading = patch.phase === "reading";
   const open = () => {
     const s = read(), game = s.games[gid]?.data;
     if (s.config.current?.gameId !== gid || !s.admin.state || !game || game.qn !== expectedQn || !["lobby", "reveal"].includes(game.phase)) return false;
     Object.assign(s.admin.state, { current, gameId: gid });
-    Object.assign(game, stamp({ ...patch, phase: "question", acceptingAnswers: true, openedAt: SERVER_TIME,
+    Object.assign(game, stamp({ ...patch, phase: reading ? "reading" : "question", acceptingAnswers: !reading, openedAt: reading ? null : SERVER_TIME,
       aliveBefore: Object.values(s.games[gid].players).filter(p => p.alive).length })); write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-open", open) : open();
@@ -86,8 +87,11 @@ export const openPreparedQuestion = openQuestion;
 export async function startPreparedQuestion(gid, qn) {
   const start = () => {
     const s = read(), g = s.games[gid];
-    if (!g || !["preparing", "reading"].includes(g.data.phase) || g.data.qn !== qn) return false;
-    Object.assign(g.data, { phase: "question", acceptingAnswers: true, openedAt: serverNow(), aliveBefore: Object.values(g.players).filter(p => p.alive).length });
+    if (s.config.current?.gameId !== gid || !g || !["preparing", "reading"].includes(g.data.phase) || g.data.qn !== qn) return false;
+    const current = s.admin.state?.gameId === gid && s.admin.state?.current?.qn === qn ? s.admin.state.current : null;
+    const opts = current?.opts || g.data.opts;
+    if (!Array.isArray(opts) || opts.length < 2) throw new Error("Missing answer choices");
+    Object.assign(g.data, { phase: "question", opts, acceptingAnswers: true, openedAt: serverNow(), aliveBefore: Object.values(g.players).filter(p => p.alive).length });
     write(s); return true;
   };
   return navigator.locks ? navigator.locks.request(KEY + "-start", start) : start();

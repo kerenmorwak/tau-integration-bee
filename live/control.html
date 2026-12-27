@@ -79,7 +79,7 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
         <div class="stat"><span id="sAnsLbl">ענו</span><b id="sAns"></b></div>
       </div>
       <div class="now" id="now"></div>
-      <p class="hint" id="timingHint">השאלה, התשובות והשעון נפתחים יחד. זמן המענה נקבע לכל שאלה בעורך למטה. החשיפה אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
+      <p class="hint" id="timingHint">פותחים שאלה ומקריאים אותה. בסיום ההקראה לוחצים על הצגת התשובות והתחלת השעון. החשיפה אוטומטית כשכולם ענו או כשהזמן נגמר.</p>
       <div class="actions">
         <p class="question-status" id="questionStatus"></p>
         <button class="btn btn-honey main" id="mainBtn" type="button" aria-describedby="questionStatus">משחק חדש</button>
@@ -134,13 +134,13 @@ dialog .dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
 import { renderRichText } from "./rich-text.js?v=20261220-math1";
-import db, { MOCK, link } from "./db.js?v=20261220-sync1";
+import db, { MOCK, link } from "./db.js?v=20261227-reading1";
 import { revealTiming } from "./reveal-sequence.js?v=20261216-fast4";
 import { rankWinners, LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./game.js?v=20261220-results1";
 import { revealNow, autoReveal, assignMissingSeats } from "./admin.js?v=20261220-results1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261220-sync1"); $("playLink").href = link("play.html", "v=20261220-sync1");
+$("hostLink").href = link("host.html", "v=20261227-reading1"); $("playLink").href = link("play.html", "v=20261227-reading1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };
@@ -233,14 +233,13 @@ function render() {
   now.querySelector(".meta").textContent = game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length} · ${game.pct}%`;
   renderRichText(now.querySelector(".q"), game.q);
   if (cur && cur.qn === game.qn) {
-    renderRichText(now.querySelector(".ans"), `תשובה נכונה: ${LETTERS[cur.answer]} · ${game.opts[cur.answer]}`);
+    renderRichText(now.querySelector(".ans"), `תשובה נכונה: ${LETTERS[cur.answer]} · ${(cur.opts || game.opts)[cur.answer]}`);
     if (cur.note) renderRichText(now.querySelector(".note"), "משפט לחשיפה: " + cur.note);
   }
 
   if (ph === "reading" || ph === "preparing") {
-    // Compatibility for a question left in the old reading stage before this update.
-    main.textContent = `התחלת השעון · ${game.seconds ?? QUESTION_SECONDS} שנ׳`; main.disabled = busy; main.onclick = startClock;
-    const m = document.createElement("div"); m.className = "meta"; m.textContent = "זהו סבב שנפתח בגרסה קודמת. לחצו לפתיחת המענה."; now.prepend(m);
+    main.textContent = "הצגת התשובות והתחלת השעון"; main.disabled = busy; main.onclick = startClock;
+    status.textContent = `בסיום ההקראה לחצו כאן. ארבע התשובות יופיעו ויתחילו ${game.seconds ?? QUESTION_SECONDS} שניות למענה.`;
     return;
   }
 
@@ -310,9 +309,9 @@ function openQ(useReserve) {
     const activePlayers = alive();
     if (!activePlayers.length) throw new Error("יש להמתין להצטרפות המשתתפים לפני פתיחת שאלה.");
     const qn = (previous.qn ?? -1) + 1;
-    const current = { qn, answer: q.answer, reserve: !!useReserve, note: q.note || "", pct: q.pct };
+    const current = { qn, answer: q.answer, opts: q.opts, reserve: !!useReserve, note: q.note || "", pct: q.pct };
     const opened = await db.openQuestion(gameId, previous.qn, current, {
-      phase: "question", acceptingAnswers: true, qn, title: q.title || "", q: q.q, opts: q.opts, pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, openedAt: db.SERVER_TIME, revealedAt: null, note: null,
+      phase: "reading", acceptingAnswers: false, qn, title: q.title || "", q: q.q, shortQ: q.shortQ || "", opts: [], pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, openedAt: null, revealedAt: null, note: null,
       isReserve: !!useReserve, ladderPos: useReserve ? previous.ladderPos : previous.mainIdx,
       mainIdx: useReserve ? previous.mainIdx : previous.mainIdx + 1, resIdx: useReserve ? previous.resIdx + 1 : previous.resIdx,
       aliveBefore: 0, answer: null, counts: null, remaining: null, eliminated: null, final: false, winners: null
@@ -322,7 +321,8 @@ function openQ(useReserve) {
   });
 }
 const startClock = () => act(async () => {
-  await db.startPreparedQuestion(gid, game.qn);
+  const started = await db.startPreparedQuestion(gid, game.qn);
+  if (!started) throw new Error("השאלה כבר השתנתה ממסך אחר. המתינו לעדכון.");
 });
 function scheduleMockAnswers() {
   if (MOCK) {
@@ -370,7 +370,7 @@ const valid = q => q.q.trim() && q.opts.length >= 2 && q.opts.length <= 4 && q.o
   && Number.isFinite(q.pct) && q.pct >= 0 && q.pct <= 100;
 function cleanQuestion(q) {
   const entries = q.opts.map((o, i) => ({ text: (o || "").trim(), i })).filter(o => o.text);
-  return { ...q, title: (q.title || "").trim(), note: (q.note || "").trim(), q: q.q.trim(), opts: entries.map(o => o.text), answer: entries.findIndex(o => o.i === q.answer),
+  return { ...q, title: (q.title || "").trim(), shortQ: (q.shortQ || "").trim(), note: (q.note || "").trim(), q: q.q.trim(), opts: entries.map(o => o.text), answer: entries.findIndex(o => o.i === q.answer),
     seconds: q.seconds == null ? QUESTION_SECONDS : Number(q.seconds), pct: q.reserve ? 0 : Number(q.pct) };
 }
 function renderQuestions() {
@@ -389,6 +389,7 @@ function renderQuestions() {
       </div>
       <input type="text" data-f="title" aria-label="כותרת" placeholder="כותרת (לא חובה, מופיעה מעל השאלה)">
       <textarea data-f="q" rows="2" aria-label="השאלה" placeholder="השאלה"></textarea>
+      <input type="text" data-f="shortQ" aria-label="תמצית השאלה" placeholder="תמצית למקרן בזמן המענה, למשל: מה השיטה? (לא חובה)">
       ${[0, 1, 2, 3].map(j => `<div class="optrow"><input type="radio" name="ans${i}" value="${j}" aria-label="תשובה נכונה ${LETTERS[j]}"><span class="k">${LETTERS[j]}</span><input type="text" data-o="${j}" placeholder="${j < 2 ? "אפשרות" : "אפשרות (לא חובה)"}"></div>`).join("")}
       <textarea data-f="note" rows="2" aria-label="משפט לחשיפה" placeholder="משפט לחשיפה (מופיע על המסך אחרי התשובה, לא חובה)"></textarea>`;
     el.querySelector('[data-f="pct"]').value = q.pct ?? "";
@@ -397,12 +398,14 @@ function renderQuestions() {
     el.querySelector('[data-f="q"]').value = q.q;
     el.querySelector('[data-f="note"]').value = q.note || "";
     el.querySelector('[data-f="title"]').value = q.title || "";
+    el.querySelector('[data-f="shortQ"]').value = q.shortQ || "";
     el.querySelectorAll("[data-o]").forEach(inp => (inp.value = q.opts[+inp.dataset.o] || ""));
     el.querySelector(`input[type=radio][value="${q.answer}"]`).checked = true;
     el.addEventListener("input", e => {
       const t = e.target;
       if (t.dataset.f === "pct") q.pct = +t.value;
       else if (t.dataset.f === "seconds") q.seconds = +t.value;
+      else if (t.dataset.f === "shortQ") q.shortQ = t.value;
       else if (t.dataset.f === "q") q.q = t.value; else if (t.dataset.f === "note") q.note = t.value; else if (t.dataset.f === "title") q.title = t.value; else if (t.dataset.o != null) { q.opts[+t.dataset.o] = t.value; }
       else if (t.type === "radio") q.answer = +t.value;
       $("saveMsg").textContent = "יש שינויים שלא נשמרו"; $("saveMsg").className = "hint";
@@ -426,8 +429,8 @@ $("importFile").onchange = async e => {
     if (!Array.isArray(list) || !list.length) throw new Error("no list");
     const imported = list.map(q => {
       if (!q || typeof q.q !== "string" || !Array.isArray(q.opts) || q.opts.length > 4 || q.opts.some(o => typeof o !== "string")
-        || (q.title != null && typeof q.title !== "string") || (q.note != null && typeof q.note !== "string")) throw new Error("invalid question");
-      return cleanQuestion({ title: q.title || "", pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, q: q.q, opts: q.opts,
+        || (q.title != null && typeof q.title !== "string") || (q.shortQ != null && typeof q.shortQ !== "string") || (q.note != null && typeof q.note !== "string")) throw new Error("invalid question");
+      return cleanQuestion({ title: q.title || "", shortQ: q.shortQ || "", pct: q.pct ?? 0, seconds: q.seconds ?? QUESTION_SECONDS, q: q.q, opts: q.opts,
         answer: q.answer ?? 0, note: q.note || "", reserve: !!q.reserve });
     });
     if (imported.some(q => !valid(q))) throw new Error("invalid question");

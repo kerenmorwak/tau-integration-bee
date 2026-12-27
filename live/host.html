@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="rich-text.css?v=20261220-math1">
 <script async src="../assets/vendor/katex/katex.min.js" onload="dispatchEvent(new Event('bee-math-ready'))"></script>
 <style>
-/* Projector: question band on top, the hall as the hero, the ladder at the side. */
+/* The question takes center stage while answering; the hall returns for the reveal. */
 body { padding: 16px; overflow: hidden; }
 .app { max-width: 1920px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) clamp(180px, 20vw, 300px); grid-template-areas: "top top" "hall side"; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 32px); }
 .top { grid-area: top; display: flex; align-items: center; gap: 24px; background: var(--board); border: 2px solid rgba(248,248,245,.14); border-radius: 12px; padding: 14px 22px; min-height: 120px; }
@@ -145,6 +145,93 @@ body { padding: 16px; overflow: hidden; }
   .count { right: 8px; }
   .count span { font-size: .75rem; }
 }
+/* Reuse the same question and timer elements: no extra listeners or game delays. */
+.app.question-focus, .app.question-revealing {
+  grid-template-areas: "hall side";
+  grid-template-rows: minmax(0, 1fr);
+}
+.app.question-focus::before {
+  content: ""; position: fixed; inset: 0; z-index: 19;
+  background: rgba(10, 14, 18, .68); pointer-events: none;
+}
+.app.question-focus .top {
+  position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(1600px, calc(100vw - 80px)); max-height: calc(100dvh - 96px);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "brand timer" "question question";
+  gap: clamp(12px, 2vh, 24px); padding: clamp(20px, 3vh, 36px) clamp(24px, 3vw, 52px);
+  background: linear-gradient(135deg, #30363b, #202529);
+  border: 2px solid var(--honey); border-radius: 24px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .55), 0 0 50px rgba(246, 199, 68, .1);
+  overflow-y: auto;
+}
+.app.question-focus .brand {
+  grid-area: brand; display: flex; align-items: baseline; gap: 14px;
+  border: 0; padding: 0; min-width: 0; text-align: start;
+}
+.app.question-focus .brand b { font-size: clamp(2.4rem, 5vh, 4rem); }
+.app.question-focus .brand span { font-size: clamp(1rem, 1.7vw, 1.7rem); }
+.app.question-focus .timer {
+  grid-area: timer; width: 2ch; font-size: clamp(3rem, 7vh, 6rem);
+  font-variant-numeric: tabular-nums;
+}
+.app.question-focus .question { grid-area: question; }
+.app.question-focus .q-meta { font-size: clamp(.95rem, 1.5vw, 1.5rem); color: var(--honey-soft); margin-bottom: 12px; }
+.app.question-focus .top .q-text {
+  font-size: clamp(1.8rem, min(4vw, 6.2vh), 4.5rem); line-height: 1.25;
+}
+.app.question-focus.question-long .top .q-text {
+  font-size: clamp(1.6rem, min(3vw, 5vh), 3.3rem);
+}
+.app.question-focus .top:has(.display-math) .q-text {
+  font-size: clamp(1.3rem, min(2.5vw, 4vh), 2.6rem);
+}
+.app.question-focus .top .opts, .app.question-focus .top .opts.matrix-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 1.5vh, 18px);
+  margin-top: clamp(18px, 3vh, 32px);
+}
+.app.question-focus .opt {
+  padding: clamp(10px, 1.5vh, 18px) clamp(14px, 1.8vw, 26px);
+  font-size: clamp(1.2rem, min(2.7vw, 4.4vh), 2.8rem); line-height: 1.3;
+  border-color: rgba(248, 248, 245, .22); border-radius: 12px; min-width: 0;
+}
+.app.question-focus .opt .k {
+  display: grid; place-items: center; flex: none; width: 1.55em; height: 1.55em;
+  border-radius: 8px; background: rgba(246, 199, 68, .1); font-size: 1.15em;
+}
+.app.question-focus .opt .n:empty { display: none; }
+.app.question-focus.question-reading .top {
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "question";
+}
+.app.question-reading .timer, .app.question-reading .opts { display: none; }
+.app.question-revealing > .top { display: none; }
+@media (max-width: 760px) {
+  .app.question-focus, .app.question-revealing {
+    grid-template-areas: "hall" "side"; grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app.question-focus .top {
+    width: calc(100vw - 24px); max-height: calc(100dvh - 76px);
+    padding: 16px; gap: 12px; border-radius: 16px;
+  }
+  .app.question-focus .brand { gap: 8px; }
+  .app.question-focus .brand b { font-size: 2.1rem; }
+  .app.question-focus .timer { font-size: 2.8rem; margin: 0; }
+  .app.question-focus .q-meta { font-size: .85rem; margin-bottom: 10px; }
+  .app.question-focus .top .q-text,
+  .app.question-focus.question-long .top .q-text { font-size: clamp(1.15rem, 3.7vw, 1.8rem); }
+  .app.question-focus .top .opts { gap: 8px; margin-top: 16px; }
+  .app.question-focus .opt { font-size: clamp(.9rem, 2.7vw, 1.25rem); padding: 9px; gap: 7px; }
+}
+@media (max-height: 550px) and (min-width: 761px) {
+  .app.question-focus .top { max-height: calc(100dvh - 50px); padding: 14px 24px; gap: 8px; }
+  .app.question-focus .brand b { font-size: 2rem; }
+  .app.question-focus .timer { font-size: 2.5rem; }
+  .app.question-focus .q-meta { margin-bottom: 6px; }
+  .app.question-focus .top .q-text,
+  .app.question-focus.question-long .top .q-text { font-size: clamp(1.3rem, 2.5vw, 2rem); }
+  .app.question-focus .top .opts { margin-top: 12px; gap: 8px; }
+  .app.question-focus .opt { font-size: 1.1rem; padding: 8px 12px; }
+}
 </style>
 </head>
 <body>
@@ -195,7 +282,7 @@ body { padding: 16px; overflow: hidden; }
 let cfgSeen = false;
 import "./wake.js?v=20261216-reset3";
 import { renderRichText, hasMatrix } from "./rich-text.js?v=20261220-math1";
-import db, { MOCK, link } from "./db.js?v=20261220-sync1";
+import db, { MOCK, link } from "./db.js?v=20261227-reading1";
 import { Hall } from "./hall.js?v=20261216-fast4";
 import { LETTERS, PLACES, fmtSec } from "./game.js?v=20261220-results1";
 import { autoReveal, assignMissingSeats, BACKUP_DELAY_MS } from "./admin.js?v=20261220-results1";
@@ -245,6 +332,7 @@ function paintPlayers() {
 }
 const sequence = new RevealSequence({
   scan: startedAt => {
+    updateQuestionPresentation();
     hall?.sweep(startedAt); paintPlayers();
     $("suspense").hidden = false; $("suspense").textContent = "מי ממשיכים לשלב הבא?";
     $("count").parentElement.hidden = true; banner("");
@@ -262,7 +350,7 @@ db.onAdmin((u, error) => {
   $("signin").hidden = !!u;
   $("signinErr").textContent = error ? "אין לחשבון הזה הרשאת ניהול. התחברו עם חשבון המארגנת." : "";
   ["top", "hall", "side", "soundBox"].forEach(id => ($(id).hidden = !u));
-  if (!u) disableSound();
+  if (!u) { disableSound(); $("app").classList.remove("question-focus", "question-revealing"); }
   if (u && !hall) start();
 });
 $("soundBtn").onclick = async () => {
@@ -297,7 +385,7 @@ $("signinBtn").onclick = () => db.adminSignIn().catch(e => ($("signinErr").textC
 
 function start() {
   hall = new Hall($("cv"));
-  const url = new URL(link("play.html", "v=20261220-sync1"), location.href).href;
+  const url = new URL(link("play.html", "v=20261227-reading1"), location.href).href;
   $("joinUrl").textContent = url.replace(/^https?:\/\//, "").replace(/\?mock$/, "");
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
@@ -355,7 +443,7 @@ function renderLadder() {
 
 function renderOpts() {
   const box = $("opts"); box.innerHTML = "";
-  if (!game || !game.opts || game.phase === "lobby") return;
+  if (!game || !game.opts || ["lobby", "reading", "preparing"].includes(game.phase)) return;
   box.classList.toggle("matrix-options", game.opts.some(hasMatrix));
   const reveal = resultsVisible();
   const total = (game.counts || []).reduce((a, b) => a + b, 0);
@@ -383,6 +471,17 @@ function runTimer() {
 
 function banner(html) { const b = $("banner"); if (!html) { b.hidden = true; return; } b.innerHTML = html; b.hidden = false; }
 
+function updateQuestionPresentation() {
+  const scanning = sequence.key === roundKey() && ["scan", "cut"].includes(sequence.stage);
+  const focused = ["preparing", "reading", "question"].includes(game?.phase) && !scanning;
+  const reading = ["preparing", "reading"].includes(game?.phase);
+  const text = reading ? game?.q : game?.shortQ || game?.q;
+  $("app").classList.toggle("question-focus", focused);
+  $("app").classList.toggle("question-reading", reading);
+  $("app").classList.toggle("question-revealing", scanning || game?.phase === "settling");
+  $("app").classList.toggle("question-long", (text || "").length > 220);
+}
+
 function render() {
   watchAnswers();
   const ak = ["question", "settling"].includes(game?.phase) ? gid + ":" + game.qn + ":" + game.phase + ":" + game.aliveBefore : null;
@@ -399,6 +498,7 @@ function render() {
     const timing = revealTiming(game);
     sequence.reveal(roundKey(), timing ? performance.now() + timing.startAt - db.now() : undefined);
   }
+  updateQuestionPresentation();
   paintPlayers(); renderCount(); renderLadder();
   if (changed && phase !== "reveal" && phase !== "settling") cue();
   $("joinbox").hidden = phase !== "lobby" && phase !== "none";
@@ -415,7 +515,7 @@ function render() {
   $("pct").textContent = game.isReserve ? "+" : game.pct + "%";
   $("pctLbl").textContent = game.isReserve ? "שאלת חיזוק" : "שאלת ה־";
   $("qmeta").textContent = (game.isReserve ? "שאלת חיזוק" : `שאלה ${game.ladderPos + 1} מתוך ${game.ladder.length}`) + (game.title ? ` · ${game.title}` : "");
-  renderRichText($("qtext"), game.q);
+  renderRichText($("qtext"), ["preparing", "reading"].includes(phase) ? game.q : game.shortQ || game.q);
   if (changed || resultsVisible()) { renderOpts(); runTimer(); }
   if (["preparing", "question", "reading"].includes(phase)) banner("");
   const showNote = resultsVisible() && game.note;
