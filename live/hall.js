@@ -3,7 +3,7 @@
 export class Hall {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext("2d");
-    this.rows = 10; this.seats = [];
+    this.rows = 11; this.seats = []; // 324 seats: room for 300 players plus spare seats.
     for (let r = 0; r < this.rows; r++) {
       const n = Math.round(8 + r * 1.35);
       for (let i = 0; i < n * 2; i++) {
