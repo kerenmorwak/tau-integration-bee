@@ -140,7 +140,7 @@ import { LETTERS, PLACES, SAMPLE_QUESTIONS, QUESTION_SECONDS, fmtSec } from "./g
 import { revealNow, autoReveal, assignMissingSeats, announceWinners } from "./admin.js?v=20261227-winners1";
 const $ = id => document.getElementById(id);
 if (MOCK) { document.body.insertAdjacentHTML("beforeend", '<span class="mock-tag">חזרה · נתונים מדומים</span>'); $("mockRow").hidden = false; }
-$("hostLink").href = link("host.html", "v=20261227-hall324"); $("playLink").href = link("play.html", "v=20261227-winners1");
+$("hostLink").href = link("host.html", "v=20261227-hall324"); $("playLink").href = link("play.html", "v=20261227-readingtext1");
 
 let questions = [], gid = null, game = null, players = [], state = null, unsub = [], ansUnsub = null, answered = 0, busy = false, tick = null;
 const PHASE = { lobby: "הצטרפות", preparing: "מכינים", reading: "הקראה", question: "שאלה", settling: "בודקים", reveal: "חשיפה", end: "סוף" };

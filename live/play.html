@@ -244,7 +244,7 @@ function render() {
     });
     if (picked != null) $("state").textContent = `ענית ${LETTERS[picked]}. מחכים לחשיפה.`;
     if (reading) {
-      $("state").textContent = "המנחה מקריאה את השאלה. התשובות והשעון ייפתחו בסיום ההקראה.";
+      $("state").textContent = "עוד רגע ייפתחו התשובות, תהיו רגועים";
       return;
     }
     if (settling) { $("state").textContent = picked != null ? `ענית ${LETTERS[picked]}. בודקים תשובות...` : "הזמן נגמר. בודקים תשובות..."; return; }
