@@ -10,7 +10,7 @@ export function continuationTarget(page, target) {
 export const RESERVES = [5,4,6,10];
 export const isMenu = k => k.startsWith('tie_menu_');
 export const isReserve = k => k.startsWith('tie_') && !isMenu(k);
-export const secondsFor = k => /^(?:[abc]_q[123]|semi_q1|duel_q[123]|tie_(?:a|b|c|semi|duel)_[1-4])$/.test(k) ? (k.startsWith('duel_') || k.startsWith('tie_duel_') ? 300 : 180) : 0;
+export const secondsFor = k => /^(?:[abc]_q[123]|semi_q1|duel_q[123]|tie_(?:a|b|c|semi|duel)_[1-4])$/.test(k) ? (/^(?:tie_)?(?:semi|duel)_/.test(k) ? 300 : 180) : 0;
 export function validateDeck(d) {
   if (d?.format !== 'tau-event-deck-v1' || !d.slides || !d.rosters) throw new Error('קובץ המצגת אינו בפורמט המתאים.');
   const keys = Object.keys(d.slides);
@@ -28,14 +28,21 @@ export class DeckRun {
     this.slides = slides;
     this.page = Object.hasOwn(slides, saved.page) ? saved.page : 'cover';
     this.used = new Set((saved.used || []).filter(n => RESERVES.includes(n)));
+    this.ready = secondsFor(this.page)>0 && saved.ready!==false;
   }
-  snapshot() { return { page:this.page, used:[...this.used] }; }
-  go(k) { if (Object.hasOwn(this.slides,k)) this.page=k; return this.page; }
+  snapshot() { return { page:this.page, used:[...this.used], ready:this.ready }; }
+  go(k) { if (Object.hasOwn(this.slides,k)) {this.page=k;this.ready=secondsFor(k)>0;} return this.page; }
   next() {
+    if(this.ready){
+      this.ready=false;
+      if(isReserve(this.page))this.used.add(RESERVES[Number(this.page.split('_').pop())-1]);
+      return this.page;
+    }
     const i=MAIN.indexOf(this.page);
     return this.go(i>=0 ? MAIN[Math.min(i+1,MAIN.length-1)] : continuationTarget(this.page,this.slides[this.page].links.find(l=>MAIN.includes(l.target))?.target));
   }
   previous() {
+    if(secondsFor(this.page)&&!this.ready){this.ready=true;return this.page;}
     if(isReserve(this.page)) return this.go(this.slides[this.page].links.find(l=>isMenu(l.target||''))?.target);
     if(isMenu(this.page)) return this.go(MAIN.find(k=>this.slides[k].links.some(l=>l.target===this.page)));
     return this.go(MAIN[Math.max(0,MAIN.indexOf(this.page)-1)]);
@@ -43,7 +50,7 @@ export class DeckRun {
   pick(link) {
     const n=Number(link.label.split(' ').pop());
     if(!isMenu(this.page)||!RESERVES.includes(n)||this.used.has(n)||!this.slides[this.page].links.some(l=>l.target===link.target)) return false;
-    this.used.add(n); this.go(link.target); return true;
+    this.go(link.target); return true;
   }
 }
 // A deadline, not a decrementing interval: throttled frames do not lengthen a round.

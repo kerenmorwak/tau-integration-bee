@@ -1,5 +1,5 @@
 import db,{MOCK} from './db.js?v=20261227-reading1';
-import {MAIN,RESERVES,isMenu,isReserve,secondsFor,validateDeck,DeckRun,SlideClock,continuationTarget} from './event-core.js?v=20261227-order1';
+import {MAIN,RESERVES,isMenu,isReserve,secondsFor,validateDeck,DeckRun,SlideClock,continuationTarget} from './event-core.js?v=20261229-ready1';
 import './wake.js?v=20261216-reset3';
 const $=id=>document.getElementById(id),clock=new SlideClock(),storageKey='tau.integration.final.2026.run.v2'+(MOCK?'.mock':'');
 let deck,run,store,gameMode=false,resumeTimer=false,framesReady=false,bridge=null,toolsTimeout,confirmAction,admin=false;
@@ -9,10 +9,23 @@ function storedRun(){try{return JSON.parse(localStorage.getItem(storageKey))||{}
 function saveRun(){try{localStorage.setItem(storageKey,JSON.stringify(run.snapshot()));}catch{}}
 function place(el,r,pad=0){const[l,b,right,t]=r;Object.assign(el.style,{left:(l-pad)/9+'%',top:(507.12-t-pad)/5.0712+'%',width:(right-l+2*pad)/9+'%',height:(t-b+2*pad)/5.0712+'%'});$('actions').append(el);}
 function mask(r){const el=document.createElement('div');el.className='cover';place(el,r,3);}
+function activeSeconds(){return run&&!run.ready?secondsFor(run.page):0;}
+function advance(e){if(e?.detail>1)return;run.next();show();}
 function show(){
-  const key=run.page,p=deck.slides[key];saveRun();$('slide').src=p.src;$('slide').alt=p.title;$('stage').dataset.slide=key;$('actions').replaceChildren();
-  clock.start(secondsFor(key));$('clock').hidden=!secondsFor(key);paintClock();
+  const key=run.page,p=deck.slides[key];saveRun();$('slide').hidden=run.ready;if(run.ready)$('slide').removeAttribute('src');else $('slide').src=p.src;$('slide').alt=run.ready?'':p.title;$('stage').dataset.slide=key;$('stage').dataset.step=run.ready?'ready':'slide';$('actions').replaceChildren();
+  clock.start(activeSeconds());$('clock').hidden=!activeSeconds();paintClock();
   $('prev').disabled=key==='cover';$('next').disabled=key==='awards';$('jump').value=key;
+  $('next').textContent=run.ready?'הצגת האינטגרל':'הבא';
+  if(run.ready){
+    const screen=document.createElement('section'),kicker=document.createElement('p'),title=document.createElement('h1'),duration=document.createElement('p');
+    const group=key.match(/^(?:tie_)?([abc])_/),stage=group?'מקצה '+({a:'א׳',b:'ב׳',c:'ג׳'})[group[1]]:key.includes('semi')?'שלב השלישייה':'הדו־קרב';
+    screen.className='ready-screen';kicker.className='ready-stage';kicker.textContent=stage+' · '+(isReserve(key)?'שובר שוויון · ':'')+p.title;
+    title.textContent='מוכנים?';duration.className='ready-duration';duration.textContent=secondsFor(key)/60+' דקות לפתרון';screen.append(kicker,title,duration);$('actions').append(screen);revealTools();return;
+  }
+  if(key==='semi_intro'){
+    const panel=document.createElement('section'),heading=document.createElement('h2'),text=document.createElement('p');panel.className='semi-structure';heading.textContent='מבנה';
+    text.textContent='3 משתתפים, אינטגרל אחד ועד 5 דקות לפתרון. שני הפותרים הנכונים הראשונים עולים לדו קרב הסופי.';panel.append(heading,text);place(panel,[459,207,851,364]);
+  }
   if(key==='thanks'){
     mask([48,230,852,317]);
     const row=document.createElement('div');row.className='thanks-organizers';
@@ -33,7 +46,7 @@ function show(){
   }
   if(isMenu(key)){
     mask([40,114,860,401]);const grid=document.createElement('div');grid.className='picks';$('actions').append(grid);
-    for(const l of p.links.filter(l=>isReserve(l.target||''))){const n=Number(l.label.split(' ').pop());if(run.used.has(n))continue;const b=document.createElement('button');b.className='pick';b.textContent=l.label;b.onclick=()=>{if(run.pick(l))show();};grid.append(b);}
+    for(const l of p.links.filter(l=>isReserve(l.target||''))){const n=Number(l.label.split(' ').pop());if(run.used.has(n))continue;const b=document.createElement('button');b.className='pick';b.textContent=l.label;b.onclick=e=>{if(e.detail>1)return;if(run.pick(l))show();};grid.append(b);}
     if(!grid.children.length){const n=document.createElement('p');n.className='none';n.textContent='כל שוברי השוויון כבר הוצגו';grid.append(n);}
   }
   for(const l of p.links){
@@ -44,7 +57,7 @@ function show(){
     else {
       const target=continuationTarget(key,l.target);
       if(key==='audience'&&target==='semi_intro'){mask(l.rect);b.classList.add('audience-next');b.textContent='לשלב השלישייה';b.setAttribute('aria-label',b.textContent);}
-      b.onclick=()=>{run.go(target);show();};
+      b.onclick=e=>{if(e.detail>1)return;run.go(target);show();};
     }
     place(b,l.rect);
   }
@@ -77,16 +90,17 @@ function sendCommand(command){
 const mapping={gameMain:'mainBtn',gameReserve:'reserveBtn',gameEnd:'endBtn',gameNew:'newBtn',demoBots:'bots'};
 for(const[id,command]of Object.entries(mapping))$(id).onclick=()=>sendCommand(command);
 function keyboard(e){
-  if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||!run)return;
+  if(e.altKey||e.ctrlKey||e.metaKey||!run)return;
+  if(e.repeat){e.preventDefault();return;}
   if(document.querySelector('dialog[open]')||e.target?.closest?.('input,textarea,select,summary'))return;
   if((e.key==='Enter'||e.key===' ')&&e.target?.closest?.('button,a'))return;
   if(e.code==='KeyF'){e.preventDefault();fullscreen();return;}
   if(e.code==='KeyG'){e.preventDefault();switchGame(!gameMode);return;}
   if(gameMode){if(e.key==='Escape'){e.preventDefault();switchGame(false);}else if([' ','Enter','ArrowRight','PageDown'].includes(e.key)){e.preventDefault();sendCommand('mainBtn');}return;}
-  if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();run.next();show();}
+  if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();advance(e);}
   else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)){e.preventDefault();run.previous();show();}
-  else if(e.code==='KeyP'){e.preventDefault();clock.toggle();paintClock();}
-  else if(e.code==='KeyR'){e.preventDefault();clock.start(secondsFor(run.page));paintClock();}
+  else if(e.code==='KeyP'){e.preventDefault();if(!run.ready)clock.toggle();paintClock();}
+  else if(e.code==='KeyR'){e.preventDefault();clock.start(activeSeconds());paintClock();}
   else if(e.key==='Home'){e.preventDefault();run.go('cover');show();}
   else if(e.key==='?')$('help').click();
 }
@@ -104,9 +118,9 @@ addEventListener('message',e=>{
     else if(e.data?.type==='tau-event-fullscreen')fullscreen();
   }
 });
-$('next').onclick=()=>{run.next();show();};$('prev').onclick=()=>{run.previous();show();};$('pause').onclick=()=>{clock.toggle();paintClock();};$('restart').onclick=()=>{clock.start(secondsFor(run.page));paintClock();};
+$('next').onclick=advance;$('prev').onclick=e=>{if(e.detail>1)return;run.previous();show();};$('pause').onclick=()=>{clock.toggle();paintClock();};$('restart').onclick=()=>{clock.start(activeSeconds());paintClock();};
 $('full').onclick=$('gameFull').onclick=fullscreen;$('toGame').onclick=()=>switchGame(true);$('backDeck').onclick=()=>switchGame(false);
-$('stage').onpointermove=revealTools;$('actions').onclick=e=>{if(e.target===$('actions')&&MAIN.includes(run.page)){run.next();show();}};
+$('stage').onpointermove=revealTools;$('actions').onclick=e=>{if(e.target.closest('button,a'))return;if(run.ready||(e.target===$('actions')&&MAIN.includes(run.page)))advance(e);};
 $('help').onclick=()=>{$('savedStatus').textContent='שוברי שוויון שכבר הוצגו: '+([...run.used].join(', ')||'אין')+'.';$('helpDialog').showModal();};$('closeHelp').onclick=()=>$('helpDialog').close();
 $('jump').onchange=()=>{run.go($('jump').value);$('helpDialog').close();show();};$('home').onclick=()=>{run.go('cover');$('helpDialog').close();show();};
 $('reset').onclick=()=>{$('helpDialog').close();confirm('להתחיל את מצגת התחרות מחדש ולהחזיר את שוברי השוויון? משחק הקהל לא יאופס.',()=>{run=new DeckRun(deck.slides);show();});};
