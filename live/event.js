@@ -14,8 +14,13 @@ function show(){
   clock.start(secondsFor(key));$('clock').hidden=!secondsFor(key);paintClock();
   $('prev').disabled=key==='cover';$('next').disabled=key==='awards';$('jump').value=key;
   if(key==='thanks'){
-    const credit=document.createElement('p');credit.className='thanks-credit';
-    credit.textContent='תודה לפרופסור שירי ארטשטיין, סגנית הדקאן להוראה';$('actions').append(credit);
+    mask([48,230,852,317]);
+    const row=document.createElement('div');row.className='thanks-organizers';
+    for(const [name,role] of [['פרופסור רון ליפשיץ','מארגן התחרות'],['פרופסור לב בוחובסקי','אחראי אקדמי'],['פרופסור שירי ארטשטיין','סגנית הדקאן להוראה']]){
+      const card=document.createElement('section'),heading=document.createElement('h2'),description=document.createElement('p');
+      heading.textContent=name;description.textContent=role;card.append(heading,description);row.append(card);
+    }
+    $('actions').append(row);
   }
   if(key==='audience'){
     mask([45,465,855,493]);
