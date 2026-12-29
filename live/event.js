@@ -13,6 +13,10 @@ function show(){
   const key=run.page,p=deck.slides[key];saveRun();$('slide').src=p.src;$('slide').alt=p.title;$('stage').dataset.slide=key;$('actions').replaceChildren();
   clock.start(secondsFor(key));$('clock').hidden=!secondsFor(key);paintClock();
   $('prev').disabled=key==='cover';$('next').disabled=key==='awards';$('jump').value=key;
+  if(key==='thanks'){
+    const credit=document.createElement('p');credit.className='thanks-credit';
+    credit.textContent='תודה לפרופסור שירי ארטשטיין, סגנית הדקאן להוראה';$('actions').append(credit);
+  }
   if(key==='audience'){
     mask([45,465,855,493]);
     const kicker=document.createElement('div');kicker.className='audience-kicker';kicker.textContent='משחק הקהל';place(kicker,[45,466,850,491]);
